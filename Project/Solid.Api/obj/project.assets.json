@@ -823,19 +823,19 @@
     ]
   },
   "packageFolders": {
-    "C:\\Users\\Dalot\\.nuget\\packages\\": {}
+    "C:\\Users\\danie\\.nuget\\packages\\": {}
   },
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\Dalot\\Desktop\\ProjetoIS\\projetoIS\\Project\\Solid.Api\\Solid.Api.csproj",
+      "projectUniqueName": "C:\\Users\\danie\\Desktop\\estudos\\3 ano\\is\\project\\projetoIS\\Project\\Solid.Api\\Solid.Api.csproj",
       "projectName": "Solid.Api",
-      "projectPath": "C:\\Users\\Dalot\\Desktop\\ProjetoIS\\projetoIS\\Project\\Solid.Api\\Solid.Api.csproj",
-      "packagesPath": "C:\\Users\\Dalot\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\Dalot\\Desktop\\ProjetoIS\\projetoIS\\Project\\Solid.Api\\obj\\",
+      "projectPath": "C:\\Users\\danie\\Desktop\\estudos\\3 ano\\is\\project\\projetoIS\\Project\\Solid.Api\\Solid.Api.csproj",
+      "packagesPath": "C:\\Users\\danie\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\danie\\Desktop\\estudos\\3 ano\\is\\project\\projetoIS\\Project\\Solid.Api\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
-        "C:\\Users\\Dalot\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        "C:\\Users\\danie\\AppData\\Roaming\\NuGet\\NuGet.Config"
       ],
       "originalTargetFrameworks": [
         "net10.0"

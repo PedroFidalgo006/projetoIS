@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
+using System.Text.Json;
 
 namespace Solid.Api.Controllers;
 
@@ -36,6 +37,185 @@ public class SolidController : ControllerBase
         return Ok(caminhos);
     }
 
+    [HttpGet("/api/solid/{app}")]
+    public IActionResult GetApplication(
+        string app,
+        [FromHeader(Name = "solid-discovery")] string? discovery)
+    {
+        using var conn = AbrirLigacao();
+        int applicationId;
+        var application = new Dictionary<string, object?>();
+
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = @"
+                SELECT id, tipo, name, descricao, data_criacao
+                FROM Aplicacao
+                WHERE name = @app
+                LIMIT 1";
+            cmd.Parameters.AddWithValue("@app", app);
+
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read())
+                return NotFound($"Application '{app}' não encontrada.");
+
+            applicationId = reader.GetInt32(0);
+            application["res-type"] = reader.GetString(1);
+            application["resource-name"] = reader.GetString(2);
+            application["resource-desc"] = reader.IsDBNull(3) ? null : reader.GetString(3);
+            application["dt-creation"] = reader.GetString(4);
+        }
+
+        if (!string.IsNullOrWhiteSpace(discovery))
+        {
+            var caminhos = new List<string>();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT name FROM Canal WHERE aplicacao_id = @applicationId ORDER BY id";
+            cmd.Parameters.AddWithValue("@applicationId", applicationId);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+                caminhos.Add($"/api/solid/{Uri.EscapeDataString(app)}/{Uri.EscapeDataString(reader.GetString(0))}");
+
+            return Ok(caminhos);
+        }
+
+        return Ok(application);
+    }
+
+    [HttpPost("/api/solid")]
+public IActionResult CreateApplication([FromBody] JsonElement resource)
+{
+    if (resource.ValueKind != JsonValueKind.Object)
+        return BadRequest("O corpo tem de ser um objeto JSON.");
+
+    if (!resource.TryGetProperty("res-type", out var resourceType)
+        || resourceType.ValueKind != JsonValueKind.String
+        || resourceType.GetString() != "application")
+        return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+
+    string name;
+    if (resource.TryGetProperty("resource-name", out var resourceName)
+        && resourceName.ValueKind == JsonValueKind.String
+        && !string.IsNullOrWhiteSpace(resourceName.GetString()))
+    {
+        name = resourceName.GetString()!;
+    }
+    else
+    {
+        name = $"application-{Guid.NewGuid():N}";
+    }
+
+    string? description = null;
+    if (resource.TryGetProperty("resource-desc", out var resourceDescription)
+        && resourceDescription.ValueKind == JsonValueKind.String)
+        description = resourceDescription.GetString();
+
+    var creationTime = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss");
+
+    using var conn = AbrirLigacao();
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = @"
+        INSERT INTO Aplicacao (tipo, name, descricao, data_criacao)
+        VALUES ('application', @name, @description, @creationTime)
+        ON CONFLICT(name) DO NOTHING";
+    cmd.Parameters.AddWithValue("@name", name);
+    cmd.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
+    cmd.Parameters.AddWithValue("@creationTime", creationTime);
+
+    if (cmd.ExecuteNonQuery() == 0)
+    {
+        name = $"{name}-{Guid.NewGuid():N}";
+        cmd.Parameters["@name"].Value = name;
+        cmd.ExecuteNonQuery();
+    }
+
+    var application = new Dictionary<string, object?>
+    {
+        ["res-type"] = "application",
+        ["resource-name"] = name,
+        ["resource-desc"] = description,
+        ["dt-creation"] = creationTime
+    };
+
+    return Created($"/api/solid/{Uri.EscapeDataString(name)}", application);
+}
+
+[HttpPut("/api/solid/{app}")]
+public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
+{
+    if (resource.ValueKind != JsonValueKind.Object)
+        return BadRequest("O corpo tem de ser um objeto JSON.");
+
+    if (!resource.TryGetProperty("res-type", out var resourceType)
+        || resourceType.ValueKind != JsonValueKind.String
+        || resourceType.GetString() != "application")
+        return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+
+    if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
+        return BadRequest("'resource-desc' é obrigatório.");
+
+    string? description;
+    if (resourceDescription.ValueKind == JsonValueKind.String)
+        description = resourceDescription.GetString();
+    else if (resourceDescription.ValueKind == JsonValueKind.Null)
+        description = null;
+    else
+        return BadRequest("'resource-desc' tem de ser uma string ou null.");
+
+    using var conn = AbrirLigacao();
+    using (var update = conn.CreateCommand())
+    {
+        update.CommandText = @"
+            UPDATE Aplicacao
+            SET descricao = @description
+            WHERE name = @app";
+        update.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
+        update.Parameters.AddWithValue("@app", app);
+
+        if (update.ExecuteNonQuery() == 0)
+            return NotFound($"Application '{app}' não encontrada.");
+    }
+
+    using var cmd = conn.CreateCommand();
+    cmd.CommandText = @"
+        SELECT tipo, name, descricao, data_criacao
+        FROM Aplicacao
+        WHERE name = @app";
+    cmd.Parameters.AddWithValue("@app", app);
+
+    using var reader = cmd.ExecuteReader();
+    reader.Read();
+
+    var application = new Dictionary<string, object?>
+    {
+        ["res-type"] = reader.GetString(0),
+        ["resource-name"] = reader.GetString(1),
+        ["resource-desc"] = reader.IsDBNull(2) ? null : reader.GetString(2),
+        ["dt-creation"] = reader.GetString(3)
+    };
+
+    return Ok(application);
+}
+
+    [HttpDelete("/api/solid/{app}")]
+    public IActionResult DeleteApplication(string app)
+    {
+        using var conn = AbrirLigacao();
+        using (var foreignKeys = conn.CreateCommand())
+        {
+            foreignKeys.CommandText = "PRAGMA foreign_keys = ON";
+            foreignKeys.ExecuteNonQuery();
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM Aplicacao WHERE name = @app";
+        cmd.Parameters.AddWithValue("@app", app);
+
+        return cmd.ExecuteNonQuery() == 0
+            ? NotFound($"Application '{app}' não encontrada.")
+            : NoContent();
+    }
     [HttpGet("/api/solid/{app}/{ch}/subs/{sub}")]
     public IActionResult GetSubscription(
         string app, string ch, string sub,
