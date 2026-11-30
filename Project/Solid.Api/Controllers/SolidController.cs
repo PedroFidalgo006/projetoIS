@@ -29,7 +29,7 @@ public class SolidController : ControllerBase
 
         using var conn = AbrirLigacao();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT name FROM Aplicacao ORDER BY id";
+        cmd.CommandText = "SELECT resource_name FROM Application ORDER BY id";
 
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -50,9 +50,9 @@ public class SolidController : ControllerBase
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = @"
-                SELECT id, tipo, name, descricao, data_criacao
-                FROM Aplicacao
-                WHERE name = @app
+                SELECT id, res_type, resource_name, resource_desc, dt_creation
+                FROM Application
+                WHERE resource_name = @app
                 LIMIT 1";
             cmd.Parameters.AddWithValue("@app", app);
 
@@ -71,7 +71,7 @@ public class SolidController : ControllerBase
         {
             var caminhos = new List<string>();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT name FROM Canal WHERE aplicacao_id = @applicationId ORDER BY id";
+            cmd.CommandText = "SELECT resource_name FROM Channel WHERE application_id = @applicationId ORDER BY id";
             cmd.Parameters.AddWithValue("@applicationId", applicationId);
 
             using var reader = cmd.ExecuteReader();
@@ -85,119 +85,119 @@ public class SolidController : ControllerBase
     }
 
     [HttpPost("/api/solid")]
-public IActionResult CreateApplication([FromBody] JsonElement resource)
-{
-    if (resource.ValueKind != JsonValueKind.Object)
-        return BadRequest("O corpo tem de ser um objeto JSON.");
-
-    if (!resource.TryGetProperty("res-type", out var resourceType)
-        || resourceType.ValueKind != JsonValueKind.String
-        || resourceType.GetString() != "application")
-        return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
-
-    string name;
-    if (resource.TryGetProperty("resource-name", out var resourceName)
-        && resourceName.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(resourceName.GetString()))
+    public IActionResult CreateApplication([FromBody] JsonElement resource)
     {
-        name = resourceName.GetString()!;
-    }
-    else
-    {
-        name = $"application-{Guid.NewGuid():N}";
-    }
+        if (resource.ValueKind != JsonValueKind.Object)
+            return BadRequest("O corpo tem de ser um objeto JSON.");
 
-    string? description = null;
-    if (resource.TryGetProperty("resource-desc", out var resourceDescription)
-        && resourceDescription.ValueKind == JsonValueKind.String)
-        description = resourceDescription.GetString();
+        if (!resource.TryGetProperty("res-type", out var resourceType)
+            || resourceType.ValueKind != JsonValueKind.String
+            || resourceType.GetString() != "application")
+            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
 
-    var creationTime = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss");
+        string name;
+        if (resource.TryGetProperty("resource-name", out var resourceName)
+            && resourceName.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(resourceName.GetString()))
+        {
+            name = resourceName.GetString()!;
+        }
+        else
+        {
+            name = $"application-{Guid.NewGuid():N}";
+        }
 
-    using var conn = AbrirLigacao();
-    using var cmd = conn.CreateCommand();
-    cmd.CommandText = @"
-        INSERT INTO Aplicacao (tipo, name, descricao, data_criacao)
-        VALUES ('application', @name, @description, @creationTime)
-        ON CONFLICT(name) DO NOTHING";
-    cmd.Parameters.AddWithValue("@name", name);
-    cmd.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
-    cmd.Parameters.AddWithValue("@creationTime", creationTime);
+        string? description = null;
+        if (resource.TryGetProperty("resource-desc", out var resourceDescription)
+            && resourceDescription.ValueKind == JsonValueKind.String)
+            description = resourceDescription.GetString();
 
-    if (cmd.ExecuteNonQuery() == 0)
-    {
-        name = $"{name}-{Guid.NewGuid():N}";
-        cmd.Parameters["@name"].Value = name;
-        cmd.ExecuteNonQuery();
-    }
+        var creationTime = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss");
 
-    var application = new Dictionary<string, object?>
-    {
-        ["res-type"] = "application",
-        ["resource-name"] = name,
-        ["resource-desc"] = description,
-        ["dt-creation"] = creationTime
-    };
+        using var conn = AbrirLigacao();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            INSERT INTO Application (res_type, resource_name, resource_desc, dt_creation)
+            VALUES ('application', @name, @description, @creationTime)
+            ON CONFLICT(resource_name) DO NOTHING";
+        cmd.Parameters.AddWithValue("@name", name);
+        cmd.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@creationTime", creationTime);
 
-    return Created($"/api/solid/{Uri.EscapeDataString(name)}", application);
-}
+        if (cmd.ExecuteNonQuery() == 0)
+        {
+            name = $"{name}-{Guid.NewGuid():N}";
+            cmd.Parameters["@name"].Value = name;
+            cmd.ExecuteNonQuery();
+        }
 
-[HttpPut("/api/solid/{app}")]
-public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
-{
-    if (resource.ValueKind != JsonValueKind.Object)
-        return BadRequest("O corpo tem de ser um objeto JSON.");
+        var application = new Dictionary<string, object?>
+        {
+            ["res-type"] = "application",
+            ["resource-name"] = name,
+            ["resource-desc"] = description,
+            ["dt-creation"] = creationTime
+        };
 
-    if (!resource.TryGetProperty("res-type", out var resourceType)
-        || resourceType.ValueKind != JsonValueKind.String
-        || resourceType.GetString() != "application")
-        return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
-
-    if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
-        return BadRequest("'resource-desc' é obrigatório.");
-
-    string? description;
-    if (resourceDescription.ValueKind == JsonValueKind.String)
-        description = resourceDescription.GetString();
-    else if (resourceDescription.ValueKind == JsonValueKind.Null)
-        description = null;
-    else
-        return BadRequest("'resource-desc' tem de ser uma string ou null.");
-
-    using var conn = AbrirLigacao();
-    using (var update = conn.CreateCommand())
-    {
-        update.CommandText = @"
-            UPDATE Aplicacao
-            SET descricao = @description
-            WHERE name = @app";
-        update.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
-        update.Parameters.AddWithValue("@app", app);
-
-        if (update.ExecuteNonQuery() == 0)
-            return NotFound($"Application '{app}' não encontrada.");
+        return Created($"/api/solid/{Uri.EscapeDataString(name)}", application);
     }
 
-    using var cmd = conn.CreateCommand();
-    cmd.CommandText = @"
-        SELECT tipo, name, descricao, data_criacao
-        FROM Aplicacao
-        WHERE name = @app";
-    cmd.Parameters.AddWithValue("@app", app);
-
-    using var reader = cmd.ExecuteReader();
-    reader.Read();
-
-    var application = new Dictionary<string, object?>
+    [HttpPut("/api/solid/{app}")]
+    public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
     {
-        ["res-type"] = reader.GetString(0),
-        ["resource-name"] = reader.GetString(1),
-        ["resource-desc"] = reader.IsDBNull(2) ? null : reader.GetString(2),
-        ["dt-creation"] = reader.GetString(3)
-    };
+        if (resource.ValueKind != JsonValueKind.Object)
+            return BadRequest("O corpo tem de ser um objeto JSON.");
 
-    return Ok(application);
-}
+        if (!resource.TryGetProperty("res-type", out var resourceType)
+            || resourceType.ValueKind != JsonValueKind.String
+            || resourceType.GetString() != "application")
+            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+
+        if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
+            return BadRequest("'resource-desc' é obrigatório.");
+
+        string? description;
+        if (resourceDescription.ValueKind == JsonValueKind.String)
+            description = resourceDescription.GetString();
+        else if (resourceDescription.ValueKind == JsonValueKind.Null)
+            description = null;
+        else
+            return BadRequest("'resource-desc' tem de ser uma string ou null.");
+
+        using var conn = AbrirLigacao();
+        using (var update = conn.CreateCommand())
+        {
+            update.CommandText = @"
+                UPDATE Application
+                SET resource_desc = @description
+                WHERE resource_name = @app";
+            update.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
+            update.Parameters.AddWithValue("@app", app);
+
+            if (update.ExecuteNonQuery() == 0)
+                return NotFound($"Application '{app}' não encontrada.");
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT res_type, resource_name, resource_desc, dt_creation
+            FROM Application
+            WHERE resource_name = @app";
+        cmd.Parameters.AddWithValue("@app", app);
+
+        using var reader = cmd.ExecuteReader();
+        reader.Read();
+
+        var application = new Dictionary<string, object?>
+        {
+            ["res-type"] = reader.GetString(0),
+            ["resource-name"] = reader.GetString(1),
+            ["resource-desc"] = reader.IsDBNull(2) ? null : reader.GetString(2),
+            ["dt-creation"] = reader.GetString(3)
+        };
+
+        return Ok(application);
+    }
 
     [HttpDelete("/api/solid/{app}")]
     public IActionResult DeleteApplication(string app)
@@ -210,13 +210,14 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         }
 
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM Aplicacao WHERE name = @app";
+        cmd.CommandText = "DELETE FROM Application WHERE resource_name = @app";
         cmd.Parameters.AddWithValue("@app", app);
 
         return cmd.ExecuteNonQuery() == 0
             ? NotFound($"Application '{app}' não encontrada.")
             : NoContent();
     }
+
     [HttpGet("/api/solid/{app}/{ch}/subs/{sub}")]
     public IActionResult GetSubscription(
         string app, string ch, string sub,
@@ -225,14 +226,14 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         using var conn = AbrirLigacao();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT s.id, s.tipo, s.name, s.evt, s.endpoint,
-                   s.data_criacao, s.data_expiracao, s.canal_id
+            SELECT s.res_type, s.resource_name, s.evt, s.endpoint,
+                   s.dt_creation, s.dt_expiration
             FROM Subscription s
-            JOIN Canal c      ON c.id = s.canal_id
-            JOIN Aplicacao a  ON a.id = c.aplicacao_id
-            WHERE (a.id = @app OR a.name = @app)
-              AND (c.id = @ch  OR c.name = @ch)
-              AND (s.id = @sub OR s.name = @sub)
+            JOIN Channel c      ON c.id = s.channel_id
+            JOIN Application a  ON a.id = c.application_id
+            WHERE (a.id = @app OR a.resource_name = @app)
+              AND (c.id = @ch  OR c.resource_name = @ch)
+              AND (s.id = @sub OR s.resource_name = @sub)
             LIMIT 1";
         cmd.Parameters.AddWithValue("@app", app);
         cmd.Parameters.AddWithValue("@ch", ch);
@@ -245,16 +246,14 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         if (!string.IsNullOrWhiteSpace(discovery))
             return Ok(Array.Empty<string>());
 
-        return Ok(new
+        return Ok(new Dictionary<string, object?>
         {
-            id = reader.GetInt32(0),
-            tipo = reader.IsDBNull(1) ? null : reader.GetString(1),
-            name = reader.IsDBNull(2) ? null : reader.GetString(2),
-            evt = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3),
-            endpoint = reader.IsDBNull(4) ? null : reader.GetString(4),
-            data_criacao = reader.IsDBNull(5) ? null : reader.GetString(5),
-            data_expiracao = reader.IsDBNull(6) ? null : reader.GetString(6),
-            canal_id = reader.GetInt32(7)
+            ["res-type"] = reader.GetString(0),
+            ["resource-name"] = reader.GetString(1),
+            ["evt"] = reader.GetInt32(2),
+            ["endpoint"] = reader.GetString(3),
+            ["dt-creation"] = reader.GetString(4),
+            ["dt-expiration"] = reader.IsDBNull(5) ? null : reader.GetString(5)
         });
     }
 
@@ -269,11 +268,11 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
             WHERE id IN (
                 SELECT s.id
                 FROM Subscription s
-                JOIN Canal c      ON c.id = s.canal_id
-                JOIN Aplicacao a  ON a.id = c.aplicacao_id
-                WHERE (a.id = @app OR a.name = @app)
-                  AND (c.id = @ch  OR c.name = @ch)
-                  AND (s.id = @sub OR s.name = @sub)
+                JOIN Channel c      ON c.id = s.channel_id
+                JOIN Application a  ON a.id = c.application_id
+                WHERE (a.id = @app OR a.resource_name = @app)
+                  AND (c.id = @ch  OR c.resource_name = @ch)
+                  AND (s.id = @sub OR s.resource_name = @sub)
             )";
         cmd.Parameters.AddWithValue("@app", app);
         cmd.Parameters.AddWithValue("@ch", ch);
@@ -287,20 +286,19 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
 
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
     [HttpGet("api/solid/{app}/{ch}/{dr}")]
-
-
     public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr)
     {
         using var conn = AbrirLigacao();
         using var cmd = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT dr.id,dr.name,dr.tipo,dr.data_criacao,dr.data_expiracao,dr.canal_id
-            FROM DataRecord dr
-            Join canal c ON c.id=dr.canal_id
-            Join aplicacao a ON a.id=c.aplicacao_id
-            WHERE (a.id=@app OR a.name=@app)
-            AND (c.id=@ch OR c.name=@ch)
-            AND (dr.id=@dr OR dr.name=@dr)
+            SELECT dr.res_type, dr.resource_name, dr.content_type, dr.content,
+                   dr.dt_creation, dr.dt_expiration
+            FROM Data_record dr
+            JOIN Channel c ON c.id = dr.channel_id
+            JOIN Application a ON a.id = c.application_id
+            WHERE (a.id = @app OR a.resource_name = @app)
+              AND (c.id = @ch OR c.resource_name = @ch)
+              AND (dr.id = @dr OR dr.resource_name = @dr)
             LIMIT 1";
         cmd.Parameters.AddWithValue("@app", app);
         cmd.Parameters.AddWithValue("@ch", ch);
@@ -310,20 +308,18 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         using var reader = cmd.ExecuteReader();
         if (!reader.Read())
             return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
-        else
-        {
-            return Ok(new
-            {
-                id = reader.GetInt32(0),
-                name = reader.IsDBNull(1) ? null : reader.GetString(1),
-                tipo = reader.IsDBNull(2) ? null : reader.GetString(2),
-                data_criacao = reader.IsDBNull(3) ? null : reader.GetString(3),
-                data_expiracao = reader.IsDBNull(4) ? null : reader.GetString(4),
-                canal_id = reader.GetInt32(5)
-            });
-        }
 
+        return Ok(new Dictionary<string, object?>
+        {
+            ["res-type"] = reader.GetString(0),
+            ["resource-name"] = reader.GetString(1),
+            ["content-type"] = reader.GetString(2),
+            ["content"] = reader.GetString(3),
+            ["dt-creation"] = reader.GetString(4),
+            ["dt-expiration"] = reader.IsDBNull(5) ? null : reader.GetString(5)
+        });
     }
+
     // api/solid/{app}/{ch}                   criar data-record ou subscription (pelo res-type) PEDRO
     [HttpPost("api/solid/{app}/{ch}")]
     public async Task<IActionResult> PostDataRecordOrSubscription(string app, string ch, [FromBody] SolidPostRequest? postRequest)
@@ -345,9 +341,9 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
             string[] formatosIso8601 =
             [
                 "yyyy-MM-ddTHH:mm:ss",
-            "yyyy-MM-ddTHH:mm:ssK",
-            "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
-            "yyyy-MM-ddTHH:mm:ss.FFFFFFFK"
+                "yyyy-MM-ddTHH:mm:ssK",
+                "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+                "yyyy-MM-ddTHH:mm:ss.FFFFFFFK"
             ];
 
             if (!DateTimeOffset.TryParseExact(valor, formatosIso8601, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
@@ -364,19 +360,19 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         using var conn = AbrirLigacao();
 
         // 2. Verificar se a application e o channel existem e obter c.id
-        int canalId;
+        int channelId;
         string appName;
         string channelName;
 
         using (var cmd = conn.CreateCommand())
         {
             cmd.CommandText = @"
-            SELECT c.id, a.name, c.name
-            FROM aplicacao a
-            JOIN canal c ON c.aplicacao_id = a.id
-            WHERE UPPER(a.name) = UPPER(@app)
-              AND UPPER(c.name) = UPPER(@ch)
-            LIMIT 1";
+                SELECT c.id, a.resource_name, c.resource_name
+                FROM Application a
+                JOIN Channel c ON c.application_id = a.id
+                WHERE UPPER(a.resource_name) = UPPER(@app)
+                  AND UPPER(c.resource_name) = UPPER(@ch)
+                LIMIT 1";
             cmd.Parameters.AddWithValue("@app", app);
             cmd.Parameters.AddWithValue("@ch", ch);
 
@@ -384,7 +380,7 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
             if (!reader.Read())
                 return NotFound(new { error = $"Canal '{ch}' não encontrado na aplicação '{app}'." });
 
-            canalId = reader.GetInt32(0);
+            channelId = reader.GetInt32(0);
             appName = reader.GetString(1);
             channelName = reader.GetString(2);
         }
@@ -403,15 +399,15 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
             using (var insertCmd = conn.CreateCommand())
             {
                 insertCmd.CommandText = @"
-                    INSERT INTO DataRecord (tipo, name, tipo_conteudo, conteudo, data_criacao, data_expiracao, canal_id)
-                    VALUES (@tipo, @name, @tipo_conteudo, @conteudo, @data_criacao, @data_expiracao, @canal_id)";
-                insertCmd.Parameters.AddWithValue("@tipo", "data-record");
-                insertCmd.Parameters.AddWithValue("@name", resourceName);
-                insertCmd.Parameters.AddWithValue("@tipo_conteudo", contentType);
-                insertCmd.Parameters.AddWithValue("@conteudo", postRequest.Content);
-                insertCmd.Parameters.AddWithValue("@data_criacao", dtCreation);
-                insertCmd.Parameters.AddWithValue("@data_expiracao", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
-                insertCmd.Parameters.AddWithValue("@canal_id", canalId);
+                    INSERT INTO Data_record (res_type, resource_name, content_type, content, dt_creation, dt_expiration, channel_id)
+                    VALUES (@res_type, @resource_name, @content_type, @content, @dt_creation, @dt_expiration, @channel_id)";
+                insertCmd.Parameters.AddWithValue("@res_type", "data-record");
+                insertCmd.Parameters.AddWithValue("@resource_name", resourceName);
+                insertCmd.Parameters.AddWithValue("@content_type", contentType);
+                insertCmd.Parameters.AddWithValue("@content", postRequest.Content);
+                insertCmd.Parameters.AddWithValue("@dt_creation", dtCreation);
+                insertCmd.Parameters.AddWithValue("@dt_expiration", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
+                insertCmd.Parameters.AddWithValue("@channel_id", channelId);
                 insertCmd.ExecuteNonQuery();
             }
 
@@ -426,8 +422,6 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
             };
 
             string resourcePath = $"/api/solid/{appName}/{channelName}/{resourceName}";
-
-            
 
             return Created(resourcePath, dataRecordPayload);
         }
@@ -449,15 +443,15 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         using (var insertSubCmd = conn.CreateCommand())
         {
             insertSubCmd.CommandText = @"
-                INSERT INTO Subscription (tipo, name, evt, endpoint, data_criacao, data_expiracao, canal_id)
-                VALUES (@tipo, @name, @evt, @endpoint, @data_criacao, @data_expiracao, @canal_id)";
-            insertSubCmd.Parameters.AddWithValue("@tipo", "subscription");
-            insertSubCmd.Parameters.AddWithValue("@name", subName);
+                INSERT INTO Subscription (res_type, resource_name, evt, endpoint, dt_creation, dt_expiration, channel_id)
+                VALUES (@res_type, @resource_name, @evt, @endpoint, @dt_creation, @dt_expiration, @channel_id)";
+            insertSubCmd.Parameters.AddWithValue("@res_type", "subscription");
+            insertSubCmd.Parameters.AddWithValue("@resource_name", subName);
             insertSubCmd.Parameters.AddWithValue("@evt", postRequest.Evt.Value);
             insertSubCmd.Parameters.AddWithValue("@endpoint", endpoint);
-            insertSubCmd.Parameters.AddWithValue("@data_criacao", dtCreation);
-            insertSubCmd.Parameters.AddWithValue("@data_expiracao", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
-            insertSubCmd.Parameters.AddWithValue("@canal_id", canalId);
+            insertSubCmd.Parameters.AddWithValue("@dt_creation", dtCreation);
+            insertSubCmd.Parameters.AddWithValue("@dt_expiration", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
+            insertSubCmd.Parameters.AddWithValue("@channel_id", channelId);
             insertSubCmd.ExecuteNonQuery();
         }
 
@@ -476,12 +470,6 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         return Created(subscriptionPath, subscriptionPayload);
     }
 
-
-
-
-
-
-
     // /api/solid/{app}/{ch}/{dr} apagar data-record PEDRO
     [HttpDelete("api/solid/{app}/{ch}/{dr}")]
     public IActionResult DeleteDataRecord(string app, string ch, string dr)
@@ -490,15 +478,15 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
         using var cmd = conn.CreateCommand();
 
         cmd.CommandText = @"
-        DELETE FROM DataRecord
-        WHERE UPPER(name) = UPPER(@dr)
-        AND canal_id IN (
-            SELECT c.id
-            FROM Canal c
-            JOIN Aplicacao a ON a.id = c.aplicacao_id
-            WHERE UPPER(a.name) = UPPER(@app)
-              AND UPPER(c.name) = UPPER(@ch)
-        )";
+            DELETE FROM Data_record
+            WHERE UPPER(resource_name) = UPPER(@dr)
+            AND channel_id IN (
+                SELECT c.id
+                FROM Channel c
+                JOIN Application a ON a.id = c.application_id
+                WHERE UPPER(a.resource_name) = UPPER(@app)
+                  AND UPPER(c.resource_name) = UPPER(@ch)
+            )";
 
         cmd.Parameters.AddWithValue("@app", app);
         cmd.Parameters.AddWithValue("@ch", ch);
@@ -511,10 +499,4 @@ public IActionResult UpdateApplication(string app, [FromBody] JsonElement resour
 
         return NoContent();
     }
-
-
-
-
-
-
 }

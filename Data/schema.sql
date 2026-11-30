@@ -1,50 +1,50 @@
 -- SOLID - Esquema da base de dados SQLite
 PRAGMA foreign_keys = ON;
 
-CREATE TABLE IF NOT EXISTS Aplicacao (
+CREATE TABLE IF NOT EXISTS Application (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tipo TEXT NOT NULL CHECK (tipo = 'application'),
-    name TEXT NOT NULL,
-    descricao TEXT,
-    data_criacao TEXT NOT NULL
+    res_type TEXT NOT NULL CHECK (res_type = 'application'),
+    resource_name TEXT NOT NULL,
+    resource_desc TEXT,
+    dt_creation TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS Canal (
+CREATE TABLE IF NOT EXISTS Channel (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tipo TEXT NOT NULL CHECK (tipo = 'channel'),
-    name TEXT NOT NULL,
-    descricao TEXT,
-    data_criacao TEXT NOT NULL,
-    aplicacao_id INTEGER NOT NULL,
-    FOREIGN KEY (aplicacao_id) REFERENCES Aplicacao(id) ON DELETE CASCADE
+    res_type TEXT NOT NULL CHECK (res_type = 'channel'),
+    resource_name TEXT NOT NULL,
+    resource_desc TEXT,
+    dt_creation TEXT NOT NULL,
+    application_id INTEGER NOT NULL,
+    FOREIGN KEY (application_id) REFERENCES Application(id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS DataRecord (
+CREATE TABLE IF NOT EXISTS Data_record (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tipo TEXT NOT NULL CHECK (tipo = 'data-record'),
-    name TEXT NOT NULL,
-    tipo_conteudo TEXT NOT NULL,
-    conteudo TEXT NOT NULL,
-    data_criacao TEXT NOT NULL,
-    data_expiracao TEXT,
-    canal_id INTEGER NOT NULL,
-    FOREIGN KEY (canal_id) REFERENCES Canal(id) ON DELETE CASCADE
+    res_type TEXT NOT NULL CHECK (res_type = 'data-record'),
+    resource_name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    content TEXT NOT NULL,
+    dt_creation TEXT NOT NULL,
+    dt_expiration TEXT,
+    channel_id INTEGER NOT NULL,
+    FOREIGN KEY (channel_id) REFERENCES Channel(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS Subscription (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    tipo TEXT NOT NULL CHECK (tipo = 'subscription'),
-    name TEXT NOT NULL,
+    res_type TEXT NOT NULL CHECK (res_type = 'subscription'),
+    resource_name TEXT NOT NULL,
     evt INTEGER NOT NULL CHECK (evt IN (1, 2)),
     endpoint TEXT NOT NULL,
-    data_criacao TEXT NOT NULL,
-    data_expiracao TEXT,
-    canal_id INTEGER NOT NULL,
-    FOREIGN KEY (canal_id) REFERENCES Canal(id) ON DELETE CASCADE
+    dt_creation TEXT NOT NULL,
+    dt_expiration TEXT,
+    channel_id INTEGER NOT NULL,
+    FOREIGN KEY (channel_id) REFERENCES Channel(id) ON DELETE CASCADE
 );
 
--- Os nomes dos recursos têm de ser únicos dentro do respetivo recurso-pai.
-CREATE UNIQUE INDEX IF NOT EXISTS UX_Aplicacao_Name ON Aplicacao(name);
-CREATE UNIQUE INDEX IF NOT EXISTS UX_Canal_Aplicacao_Name ON Canal(aplicacao_id, name);
-CREATE UNIQUE INDEX IF NOT EXISTS UX_DataRecord_Canal_Name ON DataRecord(canal_id, name);
-CREATE UNIQUE INDEX IF NOT EXISTS UX_Subscription_Canal_Name ON Subscription(canal_id, name);
+-- Unicidade do resource_name dentro do recurso-pai
+CREATE UNIQUE INDEX IF NOT EXISTS UX_Application ON Application(resource_name);
+CREATE UNIQUE INDEX IF NOT EXISTS UX_Channel ON Channel(application_id, resource_name);
+CREATE UNIQUE INDEX IF NOT EXISTS UX_Data_record ON Data_record(channel_id, resource_name);
+CREATE UNIQUE INDEX IF NOT EXISTS UX_Subscription ON Subscription(channel_id, resource_name);
