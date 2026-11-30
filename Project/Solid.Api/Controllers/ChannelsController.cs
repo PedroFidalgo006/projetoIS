@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Solid.Api.Models;
+using System.Text.Json;
 
 namespace Solid.Api.Controllers;
 
@@ -141,6 +142,69 @@ public class ChannelsController : ControllerBase
         }
     }
 
+    // PUT /api/solid/{app}/{ch}
+    [HttpPut("/api/solid/{app}/{ch}")]
+    public IActionResult UpdateChannel(string app, string ch, [FromBody] JsonElement resource)
+    {
+        if (resource.ValueKind != JsonValueKind.Object)
+            return BadRequest(new { error = "O corpo tem de ser um objeto JSON." });
+
+        if (!resource.TryGetProperty("res-type", out var resourceType)
+            || resourceType.ValueKind != JsonValueKind.String
+            || resourceType.GetString() != "channel")
+            return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'channel'." });
+
+        if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
+            return BadRequest(new { error = "'resource-desc' é obrigatório." });
+
+        string? description;
+        if (resourceDescription.ValueKind == JsonValueKind.String)
+            description = resourceDescription.GetString();
+        else if (resourceDescription.ValueKind == JsonValueKind.Null)
+            description = null;
+        else
+            return BadRequest(new { error = "'resource-desc' tem de ser uma string ou null." });
+
+        using var conn = AbrirLigacao();
+
+        using (var update = conn.CreateCommand())
+        {
+            update.CommandText = @"
+                UPDATE Canal
+                SET descricao = @description
+                WHERE name = @ch
+                  AND aplicacao_id = (SELECT id FROM Aplicacao WHERE name = @app)";
+            update.Parameters.AddWithValue("@description", (object?)description ?? DBNull.Value);
+            update.Parameters.AddWithValue("@ch", ch);
+            update.Parameters.AddWithValue("@app", app);
+
+            if (update.ExecuteNonQuery() == 0)
+                return NotFound(new { error = $"Channel '{ch}' não encontrado na application '{app}'." });
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            SELECT c.tipo, c.name, c.descricao, c.data_criacao
+            FROM Canal c
+            JOIN Aplicacao a ON a.id = c.aplicacao_id
+            WHERE a.name = @app AND c.name = @ch";
+        cmd.Parameters.AddWithValue("@app", app);
+        cmd.Parameters.AddWithValue("@ch", ch);
+
+        using var reader = cmd.ExecuteReader();
+        reader.Read();
+
+        var channel = new Dictionary<string, object?>
+        {
+            ["res-type"] = reader.GetString(0),
+            ["resource-name"] = reader.GetString(1),
+            ["resource-desc"] = reader.IsDBNull(2) ? null : reader.GetString(2),
+            ["dt-creation"] = reader.GetString(3)
+        };
+
+        return Ok(channel);
+    }
+
     private static List<string> ListarCaminhos(SqliteConnection conn, string sql, int id, string prefixo)
     {
         var caminhos = new List<string>();
@@ -155,4 +219,5 @@ public class ChannelsController : ControllerBase
 
         return caminhos;
     }
+
 }
