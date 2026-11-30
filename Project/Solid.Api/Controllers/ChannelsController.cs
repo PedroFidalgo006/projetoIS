@@ -205,6 +205,31 @@ public class ChannelsController : ControllerBase
         return Ok(channel);
     }
 
+    // DELETE /api/solid/{app}/{ch}   apagar um channel (e, em cascata, os seus data-records e subscriptions)
+    [HttpDelete("/api/solid/{app}/{ch}")]
+    public IActionResult DeleteChannel(string app, string ch)
+    {
+        using var conn = AbrirLigacao();
+
+        using (var foreignKeys = conn.CreateCommand())
+        {
+            foreignKeys.CommandText = "PRAGMA foreign_keys = ON";
+            foreignKeys.ExecuteNonQuery();
+        }
+
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = @"
+            DELETE FROM Canal
+            WHERE name = @ch
+              AND aplicacao_id = (SELECT id FROM Aplicacao WHERE name = @app)";
+        cmd.Parameters.AddWithValue("@ch", ch);
+        cmd.Parameters.AddWithValue("@app", app);
+
+        return cmd.ExecuteNonQuery() == 0
+            ? NotFound(new { error = $"Channel '{ch}' não encontrado na application '{app}'." })
+            : NoContent(); // 204
+    }
+
     private static List<string> ListarCaminhos(SqliteConnection conn, string sql, int id, string prefixo)
     {
         var caminhos = new List<string>();
