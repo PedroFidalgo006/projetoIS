@@ -1,110 +1,55 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:vm="using:Solid.MoistureSensor.ViewModels"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="700" d:DesignHeight="480"
         x:Class="Solid.MoistureSensor.Views.MainWindow"
-        x:DataType="vm:MainViewModel"
-        Icon="/Assets/avalonia-logo.ico"
-        Title="SOLID - Moisture Sensor"
-        Width="700" Height="480"
-        MinWidth="600" MinHeight="420"
-        WindowStartupLocation="CenterScreen">
+        Title="Solid.MoistureSensor — Sensor de Humidade"
+        Width="440" Height="620" CanResize="False"
+        Background="#F3F3F3" RequestedThemeVariant="Light">
 
-    <Design.DataContext>
-        <!-- This only sets the DataContext for the previewer in an IDE,
-             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
-        <vm:MainViewModel />
-    </Design.DataContext>
+  <StackPanel Margin="20" Spacing="14">
 
-    <Grid RowDefinitions="Auto,*" Background="#F4F7FB">
-        <Border Grid.Row="0" Background="#16697A" Padding="24,18">
-            <StackPanel>
-                <TextBlock Text="MOISTURE SENSOR"
-                           Foreground="White"
-                           FontSize="22"
-                           FontWeight="SemiBold" />
-                <TextBlock Text="SOLID irrigation system"
-                           Foreground="#CDE7EC"
-                           Margin="0,4,0,0" />
-            </StackPanel>
-        </Border>
+    <!-- Humidade -->
+    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
+      <StackPanel Spacing="10">
+        <TextBlock Text="Humidade do solo (simulada)" Foreground="#555555" FontSize="12"/>
+        <TextBlock x:Name="HumidityText" Text="42 %" FontSize="44" FontWeight="SemiBold"/>
+        <ProgressBar x:Name="HumidityBar" Minimum="0" Maximum="100" Value="42" Height="8" Foreground="#0F7B6C"/>
+        <TextBlock Text="Ajustar valor" Foreground="#555555" FontSize="12"/>
+        <Slider x:Name="HumiditySlider" Minimum="0" Maximum="100" Value="42"/>
+      </StackPanel>
+    </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,240"
-              Margin="24">
-            <Border Grid.Column="0"
-                    Background="White"
-                    CornerRadius="12"
-                    Padding="32"
-                    Margin="0,0,16,0">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <TextBlock Text="Current humidity"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#455A64" />
+    <!-- Configuração (só visual, nada é enviado) -->
+    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
+      <StackPanel Spacing="6">
+        <TextBlock Text="URL do middleware" Foreground="#555555" FontSize="12"/>
+        <TextBox IsReadOnly="True" Text="http://localhost:5000/api/somiod"/>
+        <TextBlock Text="Application" Foreground="#555555" FontSize="12"/>
+        <TextBox IsReadOnly="True" Text="irrigation"/>
+        <TextBlock Text="Container / Channel" Foreground="#555555" FontSize="12"/>
+        <TextBox IsReadOnly="True" Text="moisture"/>
+      </StackPanel>
+    </Border>
 
-                    <StackPanel Grid.Row="1"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Humidity, StringFormat={}{0}%}"
-                                   FontSize="72"
-                                   FontWeight="Bold"
-                                   Foreground="#16697A"
-                                   HorizontalAlignment="Center" />
-                        <ProgressBar Width="360"
-                                     Height="10"
-                                     Minimum="0"
-                                     Maximum="100"
-                                     Value="{Binding Humidity}"
-                                     Foreground="#48CAE4"
-                                     Margin="0,12,0,0" />
-                    </StackPanel>
+    <!-- Ações -->
+    <StackPanel Orientation="Horizontal" Spacing="14">
+      <Button x:Name="SendButton" Content="Enviar leitura" Click="OnSendClick"
+              Height="40" Padding="20,0" Background="#0F6CBD" Foreground="White"/>
+      <CheckBox x:Name="AutoSendCheck" Content="Envio automático a cada 5 s" IsChecked="True"
+                VerticalAlignment="Center"/>
+    </StackPanel>
 
-                    <TextBlock Grid.Row="2"
-                               Text="{Binding Status}"
-                               HorizontalAlignment="Center"
-                               Foreground="#607D8B" />
-                </Grid>
-            </Border>
+    <!-- Registo -->
+    <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Últimos envios" Foreground="#555555" FontSize="12"/>
+        <TextBlock x:Name="LogText" FontFamily="Consolas,Menlo,monospace" FontSize="12" MinHeight="70"/>
+      </StackPanel>
+    </Border>
 
-            <Border Grid.Column="1"
-                    Background="White"
-                    CornerRadius="12"
-                    Padding="20">
-                <StackPanel Spacing="16">
-                    <TextBlock Text="Sensor control"
-                               FontSize="16"
-                               FontWeight="SemiBold" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Ellipse Width="10" Height="10" Fill="#0F7B6C"/>
+      <TextBlock Text="Modo local (sem ligação ao middleware)" FontSize="12" Foreground="#444444"/>
+    </StackPanel>
 
-                    <Button Command="{Binding ToggleSensorCommand}"
-                            Height="44"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center"
-                            Background="#2A9D8F"
-                            Foreground="White"
-                            CornerRadius="8">
-                        <TextBlock Text="{Binding SensorButtonText}" />
-                    </Button>
-
-                    <Border Height="1" Background="#E2E8F0" />
-
-                    <TextBlock Text="Last publication"
-                               Foreground="#607D8B" />
-                    <TextBlock Text="{Binding LastPublished}"
-                               FontSize="20"
-                               FontWeight="SemiBold" />
-
-                    <Border CornerRadius="8"
-                            Background="#F1F5F9"
-                            Padding="12">
-                        <TextBlock Text="{Binding ConnectionText}"
-                                   HorizontalAlignment="Center"
-                                   FontWeight="SemiBold" />
-                    </Border>
-                </StackPanel>
-            </Border>
-        </Grid>
-    </Grid>
-
+  </StackPanel>
 </Window>
