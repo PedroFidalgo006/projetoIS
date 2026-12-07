@@ -15,13 +15,19 @@ public class SolidController : ControllerBase
         this.db = db;
     }
 
-    [HttpGet("/api/solid")]
+    private static readonly string[] ResourceTypes = { "application", "channel", "data-record", "subscription" };
+
+        [HttpGet("/api/solid")]
     public IActionResult GetDiscovery([FromHeader(Name = "solid-discovery")] string? discovery)
     {
         if (string.IsNullOrWhiteSpace(discovery))
             return BadRequest("Header 'solid-discovery' em falta.");
 
-        return Ok(db.GetApplicationPaths());
+        string resType = discovery.Trim().ToLowerInvariant();
+        if (!ResourceTypes.Contains(resType))
+            return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+
+        return Ok(db.Discover(resType));
     }
 
     [HttpGet("/api/solid/{app}")]
@@ -31,10 +37,17 @@ public class SolidController : ControllerBase
     {
         if (!string.IsNullOrWhiteSpace(discovery))
         {
-            var caminhos = db.GetChannelPaths(app);
-            return caminhos is null
-                ? NotFound($"Application '{app}' não encontrada.")
-                : Ok(caminhos);
+            if (db.GetApplication(app) is null)
+                return NotFound($"Application '{app}' não encontrada.");
+
+            string resType = discovery.Trim().ToLowerInvariant();
+            if (!ResourceTypes.Contains(resType))
+                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+
+            if (resType == "application")
+                return Ok(new List<string>());
+
+            return Ok(db.Discover(resType, app));
         }
 
         var application = db.GetApplication(app);

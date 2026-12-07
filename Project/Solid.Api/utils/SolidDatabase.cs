@@ -150,14 +150,14 @@ public class SolidDatabase
     // APPLICATION
     // ------------------------------------------------------------------
 
-    // GET /api/solid  (solid-discovery)
+    /* // GET /api/solid  (solid-discovery)
     public List<string> GetApplicationPaths()
     {
         using var connection = OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT resource_name FROM Application ORDER BY id";
         return ReadPaths(command, "/api/solid/");
-    }
+    } */
 
     // GET /api/solid/{app}
     public Dictionary<string, object?>? GetApplication(string app)
@@ -186,7 +186,7 @@ public class SolidDatabase
         };
     }
 
-    // GET /api/solid/{app}  (solid-discovery) -> caminhos dos channels; null se a application não existir
+    /* // GET /api/solid/{app}  (solid-discovery) -> caminhos dos channels; null se a application não existir
     public List<string>? GetChannelPaths(string app)
     {
         using var connection = OpenConnection();
@@ -200,7 +200,7 @@ public class SolidDatabase
         command.Parameters.AddWithValue("@applicationId", applicationId.Value);
 
         return ReadPaths(command, $"/api/solid/{Uri.EscapeDataString(app)}/");
-    }
+    } */
 
     // POST /api/solid
     public Dictionary<string, object?> CreateApplication(string? name, string? description)
@@ -634,5 +634,56 @@ public class SolidDatabase
         command.Parameters.AddWithValue("@sub", sub);
 
         return command.ExecuteNonQuery() > 0;
+    }
+
+    public List<string> Discover(string resType, string? app = null)
+    {
+        string filter = app is null ? "" : " WHERE a.resource_name = @app";
+
+        string sql = resType switch
+        {
+            "application" =>
+                "SELECT a.resource_name FROM Application a" + filter + " ORDER BY a.id",
+
+            "channel" =>
+                @"SELECT a.resource_name, c.resource_name
+                  FROM Channel c
+                  JOIN Application a ON a.id = c.application_id" + filter + " ORDER BY c.id",
+
+            "data-record" =>
+                @"SELECT a.resource_name, c.resource_name, d.resource_name
+                  FROM Data_record d
+                  JOIN Channel c     ON c.id = d.channel_id
+                  JOIN Application a ON a.id = c.application_id" + filter + " ORDER BY d.id",
+
+            // O nó virtual 'subs' faz parte do caminho das subscriptions
+            "subscription" =>
+                @"SELECT a.resource_name, c.resource_name, 'subs', s.resource_name
+                  FROM Subscription s
+                  JOIN Channel c     ON c.id = s.channel_id
+                  JOIN Application a ON a.id = c.application_id" + filter + " ORDER BY s.id",
+
+            _ => throw new ArgumentException($"Tipo de recurso inválido: {resType}")
+        };
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        if (app is not null)
+            command.Parameters.AddWithValue("@app", app);
+
+        var paths = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            // Junta as colunas (app, channel, ...) num caminho: /api/solid/app1/channel1/dr1
+            var parts = new List<string>();
+            for (int i = 0; i < reader.FieldCount; i++)
+                parts.Add(Uri.EscapeDataString(reader.GetString(i)));
+
+            paths.Add("/api/solid/" + string.Join("/", parts));
+        }
+
+        return paths;
     }
 }
