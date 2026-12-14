@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Solid.MoistureSensor.Views.MainWindow"
         Title="Solid.MoistureSensor — Sensor de Humidade"
-        Width="440" Height="620" CanResize="False"
+        Width="440" Height="660" CanResize="False"
         Background="#F3F3F3" RequestedThemeVariant="Light">
 
   <StackPanel Margin="20" Spacing="14">
@@ -18,15 +18,15 @@
       </StackPanel>
     </Border>
 
-    <!-- Configuração (só visual, nada é enviado) -->
+    <!-- Configuração do middleware -->
     <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
       <StackPanel Spacing="6">
         <TextBlock Text="URL do middleware" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="http://localhost:5000/api/somiod"/>
+        <TextBox IsReadOnly="True" Text="http://localhost:8765/api/solid/app1"/>
         <TextBlock Text="Application" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="irrigation"/>
+        <TextBox IsReadOnly="True" Text="app1"/>
         <TextBlock Text="Container / Channel" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="moisture"/>
+        <TextBox IsReadOnly="True" Text="channel1"/>
       </StackPanel>
     </Border>
 
@@ -48,7 +48,7 @@
 
     <StackPanel Orientation="Horizontal" Spacing="8">
       <Ellipse Width="10" Height="10" Fill="#0F7B6C"/>
-      <TextBlock Text="Modo local (sem ligação ao middleware)" FontSize="12" Foreground="#444444"/>
+      <TextBlock Text="Ligado ao middleware SOLID" FontSize="12" Foreground="#444444"/>
     </StackPanel>
 
   </StackPanel>

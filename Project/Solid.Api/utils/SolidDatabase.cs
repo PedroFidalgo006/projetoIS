@@ -449,8 +449,9 @@ public class SolidDatabase
 
     // POST /api/solid/{app}/{ch}  (res-type = data-record)
     public Dictionary<string, object?> CreateDataRecord(
-        ChannelRef channel, string name, string contentType, string content, string? dtExpiration)
+        ChannelRef channel, string? name, string contentType, string content, string? dtExpiration)
     {
+        string finalName = string.IsNullOrWhiteSpace(name) ? $"dr-{Guid.NewGuid():N}" : name.Trim();
         string creationTime = Now();
 
         using var connection = OpenConnection();
@@ -458,20 +459,27 @@ public class SolidDatabase
         command.CommandText =
         @"
             INSERT INTO Data_record (res_type, resource_name, content_type, content, dt_creation, dt_expiration, channel_id)
-            VALUES ('data-record', @resource_name, @content_type, @content, @dt_creation, @dt_expiration, @channel_id);
+            VALUES ('data-record', @resource_name, @content_type, @content, @dt_creation, @dt_expiration, @channel_id)
+            ON CONFLICT(channel_id, resource_name) DO NOTHING;
         ";
-        command.Parameters.AddWithValue("@resource_name", name);
+        command.Parameters.AddWithValue("@resource_name", finalName);
         command.Parameters.AddWithValue("@content_type", contentType);
         command.Parameters.AddWithValue("@content", content);
         command.Parameters.AddWithValue("@dt_creation", creationTime);
         command.Parameters.AddWithValue("@dt_expiration", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
         command.Parameters.AddWithValue("@channel_id", channel.Id);
-        command.ExecuteNonQuery();
+
+        if (command.ExecuteNonQuery() == 0)
+        {
+            finalName = $"{finalName}-{Guid.NewGuid():N}";
+            command.Parameters["@resource_name"].Value = finalName;
+            command.ExecuteNonQuery();
+        }
 
         return new Dictionary<string, object?>
         {
             ["res-type"] = "data-record",
-            ["resource-name"] = name,
+            ["resource-name"] = finalName,
             ["content-type"] = contentType,
             ["content"] = content,
             ["dt-creation"] = creationTime,
@@ -545,8 +553,9 @@ public class SolidDatabase
 
     // POST /api/solid/{app}/{ch}  (res-type = subscription)
     public Dictionary<string, object?> CreateSubscription(
-        ChannelRef channel, string name, int evt, string endpoint, string? dtExpiration)
+        ChannelRef channel, string? name, int evt, string endpoint, string? dtExpiration)
     {
+        string finalName = string.IsNullOrWhiteSpace(name) ? $"sub-{Guid.NewGuid():N}" : name.Trim();
         string creationTime = Now();
 
         using var connection = OpenConnection();
@@ -554,25 +563,53 @@ public class SolidDatabase
         command.CommandText =
         @"
             INSERT INTO Subscription (res_type, resource_name, evt, endpoint, dt_creation, dt_expiration, channel_id)
-            VALUES ('subscription', @resource_name, @evt, @endpoint, @dt_creation, @dt_expiration, @channel_id);
+            VALUES ('subscription', @resource_name, @evt, @endpoint, @dt_creation, @dt_expiration, @channel_id)
+            ON CONFLICT(channel_id, resource_name) DO NOTHING;
         ";
-        command.Parameters.AddWithValue("@resource_name", name);
+        command.Parameters.AddWithValue("@resource_name", finalName);
         command.Parameters.AddWithValue("@evt", evt);
         command.Parameters.AddWithValue("@endpoint", endpoint);
         command.Parameters.AddWithValue("@dt_creation", creationTime);
         command.Parameters.AddWithValue("@dt_expiration", string.IsNullOrEmpty(dtExpiration) ? DBNull.Value : dtExpiration);
         command.Parameters.AddWithValue("@channel_id", channel.Id);
-        command.ExecuteNonQuery();
+
+        if (command.ExecuteNonQuery() == 0)
+        {
+            finalName = $"{finalName}-{Guid.NewGuid():N}";
+            command.Parameters["@resource_name"].Value = finalName;
+            command.ExecuteNonQuery();
+        }
 
         return new Dictionary<string, object?>
         {
             ["res-type"] = "subscription",
-            ["resource-name"] = name,
+            ["resource-name"] = finalName,
             ["evt"] = evt,
             ["endpoint"] = endpoint,
             ["dt-creation"] = creationTime,
             ["dt-expiration"] = dtExpiration ?? string.Empty
         };
+    }
+
+    public List<string> GetSubscriptionEndpoints(int channelId, int evt)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+        @"
+            SELECT DISTINCT endpoint
+            FROM Subscription
+            WHERE channel_id = @channelId AND evt = @evt;
+        ";
+        command.Parameters.AddWithValue("@channelId", channelId);
+        command.Parameters.AddWithValue("@evt", evt);
+
+        var endpoints = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            endpoints.Add(reader.GetString(0));
+
+        return endpoints;
     }
 
     // GET /api/solid/{app}/{ch}/subs/{sub}

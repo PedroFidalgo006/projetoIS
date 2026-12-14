@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Text;
 using System.Text.Json;
 using Solid.Api.Models;
 using Solid.Api.utils;
@@ -8,6 +9,7 @@ namespace Solid.Api.Controllers;
 [ApiController]
 public class SolidController : ControllerBase
 {
+    private static readonly HttpClient NotificationHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly SolidDatabase db;
 
     public SolidController(SolidDatabase db)
@@ -207,7 +209,9 @@ public class SolidController : ControllerBase
                 postRequest.Content,
                 dtExpiration);
 
-            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{postRequest.Name}";
+            string createdRecordName = (string)dataRecord["resource-name"]!;
+            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{createdRecordName}";
+            NotifySubscribers(channel.Id, 1, "creation", resourcePath, dataRecord);
             return Created(resourcePath, dataRecord);
         }
 
@@ -229,7 +233,8 @@ public class SolidController : ControllerBase
             postRequest.Endpoint.Trim(),
             dtExpiration);
 
-        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{postRequest.Name}";
+        string createdSubName = (string)subscription["resource-name"]!;
+        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{createdSubName}";
         return Created(subscriptionPath, subscription);
     }
 
@@ -237,9 +242,59 @@ public class SolidController : ControllerBase
     [HttpDelete("api/solid/{app}/{ch}/{dr}")]
     public IActionResult DeleteDataRecord(string app, string ch, string dr)
     {
-        return db.DeleteDataRecord(app, ch, dr)
-            ? NoContent()
-            : NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+        var channel = db.FindChannel(app, ch);
+        var existingRecord = db.GetDataRecord(app, ch, dr);
+
+        if (!db.DeleteDataRecord(app, ch, dr))
+            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+
+        if (channel is not null && existingRecord is not null)
+        {
+            string recordName = (string)existingRecord["resource-name"]!;
+            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{recordName}";
+            NotifySubscribers(channel.Id, 2, "deletion", resourcePath, existingRecord);
+        }
+
+        return NoContent();
+    }
+
+    private void NotifySubscribers(
+        int channelId,
+        int evt,
+        string eventName,
+        string resourcePath,
+        Dictionary<string, object?> dataRecord)
+    {
+        var endpoints = db.GetSubscriptionEndpoints(channelId, evt);
+        if (endpoints.Count == 0)
+            return;
+
+        string payloadJson = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["event"] = eventName,
+            ["resource-path"] = resourcePath,
+            ["data-record"] = dataRecord
+        });
+
+        foreach (string endpoint in endpoints)
+        {
+            if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                        await NotificationHttp.PostAsync(endpoint, content);
+                    }
+                    catch
+                    {
+                        // Endpoint pode estar offline; não bloqueia a resposta da API.
+                    }
+                });
+            }
+        }
     }
     // POST /api/solid/{app}
     [HttpPost("/api/solid/{app}")]
