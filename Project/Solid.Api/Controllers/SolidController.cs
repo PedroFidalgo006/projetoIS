@@ -4,6 +4,7 @@ using System.Text.Json;
 using Solid.Api.Models;
 using Solid.Api.utils;
 using System.Globalization;
+using MQTTnet;
 namespace Solid.Api.Controllers;
 
 [ApiController]
@@ -286,8 +287,17 @@ public class SolidController : ControllerBase
             ["data-record"] = dataRecord
         });
 
+        // R08: o tópico MQTT é o caminho do channel (resourcePath sem o último segmento)
+        string channelTopic = resourcePath[..resourcePath.LastIndexOf('/')];
+
         foreach (string endpoint in endpoints)
         {
+            if (endpoint.StartsWith("mqtt://", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Task.Run(() => PublishMqtt(endpoint, channelTopic, payloadJson));
+                continue;
+            }
+
             if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 || endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
@@ -306,6 +316,37 @@ public class SolidController : ControllerBase
             }
         }
     }
+
+    // R08: publica a notificação no broker MQTT indicado no endpoint (ex.: mqtt://localhost:1883)
+    private static async Task PublishMqtt(string endpoint, string topic, string payloadJson)
+    {
+        try
+        {
+            var uri = new Uri(endpoint);
+            int port = uri.Port > 0 ? uri.Port : 1883;
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var factory = new MqttClientFactory();
+            using var client = factory.CreateMqttClient();
+
+            var options = new MqttClientOptionsBuilder()
+                .WithTcpServer(uri.Host, port)
+                .Build();
+
+            await client.ConnectAsync(options, timeout.Token);
+            var message = new MqttApplicationMessageBuilder()
+                .WithTopic(topic)
+                .WithPayload(payloadJson)
+                .Build();
+            await client.PublishAsync(message, timeout.Token);
+            await client.DisconnectAsync(cancellationToken: timeout.Token);
+        }
+        catch
+        {
+            // Broker pode estar offline; não bloqueia a resposta da API.
+        }
+    }
+
     // POST /api/solid/{app}
     [HttpPost("/api/solid/{app}")]
     public IActionResult CreateChannel(string app, [FromBody] SolidPostRequest? postRequest)
