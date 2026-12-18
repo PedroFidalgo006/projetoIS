@@ -17,6 +17,7 @@
         <TextBlock x:Name="SinceText" FontSize="13" Foreground="#555555" HorizontalAlignment="Center"/>
       </StackPanel>
     </Border>
+    
 
     <!-- Dados -->
     <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">

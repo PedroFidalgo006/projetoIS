@@ -146,12 +146,21 @@ public class SolidController : ControllerBase
 
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
     [HttpGet("api/solid/{app}/{ch}/{dr}")]
-    public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr)
+    public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr ,[FromHeader(Name = "solid-discovery")] string? discovery)
     {
         var dataRecord = db.GetDataRecord(app, ch, dr);
-        return dataRecord is null
-            ? NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.")
-            : Ok(dataRecord);
+        if (dataRecord is null)
+            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+
+        if (!string.IsNullOrWhiteSpace(discovery))
+        {
+            string resType = discovery.Trim().ToLowerInvariant();
+            if (!ResourceTypes.Contains(resType))
+                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+
+            return Ok(Array.Empty<string>());
+        }
+        return Ok(dataRecord);
     }
 
     // api/solid/{app}/{ch}                   criar data-record ou subscription (pelo res-type) PEDRO
@@ -201,7 +210,8 @@ public class SolidController : ControllerBase
         {
             if (string.IsNullOrWhiteSpace(postRequest.ContentType) || postRequest.Content is null)
                 return BadRequest(new { error = "As propriedades 'content-type' e 'content' são obrigatórias para 'data-record'." });
-
+            if (string.Equals(postRequest.Name?.Trim(), "subs", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(new { error = "O nome 'subs' é reservado e não pode ser usado num data-record." });
             var dataRecord = db.CreateDataRecord(
                 channel,
                 postRequest.Name,

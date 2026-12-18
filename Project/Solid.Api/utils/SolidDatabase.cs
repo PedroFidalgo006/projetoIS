@@ -499,9 +499,9 @@ public class SolidDatabase
             FROM Data_record dr
             JOIN Channel c     ON c.id = dr.channel_id
             JOIN Application a ON a.id = c.application_id
-            WHERE (a.id = @app OR a.resource_name = @app)
-              AND (c.id = @ch  OR c.resource_name = @ch)
-              AND (dr.id = @dr OR dr.resource_name = @dr)
+            WHERE a.resource_name = @app
+            AND c.resource_name = @ch
+            AND dr.resource_name = @dr
             LIMIT 1;
         ";
         command.Parameters.AddWithValue("@app", app);
@@ -624,9 +624,9 @@ public class SolidDatabase
             FROM Subscription s
             JOIN Channel c     ON c.id = s.channel_id
             JOIN Application a ON a.id = c.application_id
-            WHERE (a.id = @app OR a.resource_name = @app)
-              AND (c.id = @ch  OR c.resource_name = @ch)
-              AND (s.id = @sub OR s.resource_name = @sub)
+            WHERE a.resource_name = @app
+            AND c.resource_name = @ch
+            AND s.resource_name = @sub
             LIMIT 1;
         ";
         command.Parameters.AddWithValue("@app", app);
@@ -661,9 +661,9 @@ public class SolidDatabase
                 FROM Subscription s
                 JOIN Channel c     ON c.id = s.channel_id
                 JOIN Application a ON a.id = c.application_id
-                WHERE (a.id = @app OR a.resource_name = @app)
-                  AND (c.id = @ch  OR c.resource_name = @ch)
-                  AND (s.id = @sub OR s.resource_name = @sub)
+                WHERE a.resource_name = @app
+                AND c.resource_name = @ch
+                AND s.resource_name = @sub
             );
         ";
         command.Parameters.AddWithValue("@app", app);

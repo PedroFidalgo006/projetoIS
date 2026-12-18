@@ -23,4 +23,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
   </ItemGroup>
+  <ItemGroup>
+      <None Include="..\..\Other\notification.xsd" Link="notification.xsd" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

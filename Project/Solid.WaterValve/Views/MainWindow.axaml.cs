@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -13,6 +14,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using System.Xml;
+using System.Xml.Schema;
 
 namespace Solid.WaterValve.Views;
 
@@ -117,6 +120,7 @@ public partial class MainWindow : Window
         {
             using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
             var body = await reader.ReadToEndAsync();
+            SaveAndValidateNotificationXml(body);
 
             if (TryExtractHumidity(body, out var humidity))
             {
@@ -138,6 +142,96 @@ public partial class MainWindow : Window
         {
             context.Response.Close();
         }
+    }
+
+    private void SaveAndValidateNotificationXml(string json)
+    {
+        try
+        {
+            using var jsonDoc = JsonDocument.Parse(json);
+            var root = jsonDoc.RootElement;
+
+            var xmlDoc = new XmlDocument();
+            xmlDoc.AppendChild(xmlDoc.CreateXmlDeclaration("1.0", "utf-8", null));
+
+            var notificationEl = xmlDoc.CreateElement("notification");
+            xmlDoc.AppendChild(notificationEl);
+
+            AppendTextElement(xmlDoc, notificationEl, "event", GetJsonString(root, "event"));
+            AppendTextElement(xmlDoc, notificationEl, "resource-path", GetJsonString(root, "resource-path"));
+            AppendTextElement(
+                xmlDoc,
+                notificationEl,
+                "received-at",
+                DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture));
+
+            var dataRecordEl = xmlDoc.CreateElement("data-record");
+            notificationEl.AppendChild(dataRecordEl);
+
+            if (root.TryGetProperty("data-record", out var dr) && dr.ValueKind == JsonValueKind.Object)
+            {
+                AppendTextElement(xmlDoc, dataRecordEl, "res-type", GetJsonString(dr, "res-type"));
+                AppendTextElement(xmlDoc, dataRecordEl, "resource-name", GetJsonString(dr, "resource-name"));
+                AppendTextElement(xmlDoc, dataRecordEl, "content-type", GetJsonString(dr, "content-type"));
+                AppendTextElement(xmlDoc, dataRecordEl, "content", GetJsonString(dr, "content"));
+                AppendTextElement(xmlDoc, dataRecordEl, "dt-creation", GetJsonString(dr, "dt-creation"));
+
+                string dtExpiration = GetJsonString(dr, "dt-expiration");
+                if (!string.IsNullOrWhiteSpace(dtExpiration))
+                    AppendTextElement(xmlDoc, dataRecordEl, "dt-expiration", dtExpiration);
+            }
+
+            string xsdPath = Path.Combine(AppContext.BaseDirectory, "notification.xsd");
+            if (!File.Exists(xsdPath))
+            {
+                Dispatcher.UIThread.Post(() => AddLog("XSD não encontrado: notification.xsd"));
+                return;
+            }
+
+            xmlDoc.Schemas.Add(null, xsdPath);
+
+            bool isValid = true;
+            string? validationError = null;
+            ValidationEventHandler validationHandler = (_, args) =>
+            {
+                isValid = false;
+                validationError ??= args.Message;
+            };
+
+            xmlDoc.Validate(validationHandler);
+
+            string notificationsDir = Path.Combine(AppContext.BaseDirectory, "Notifications");
+            Directory.CreateDirectory(notificationsDir);
+
+            string fileName = $"notification_{DateTime.Now:yyyyMMdd_HHmmss_fff}.xml";
+            string filePath = Path.Combine(notificationsDir, fileName);
+            xmlDoc.Save(filePath);
+
+            Dispatcher.UIThread.Post(() => AddLog(isValid
+                ? $"XML válido gravado ({fileName})"
+                : $"XML inválido ({validationError})"));
+        }
+        catch (Exception ex)
+        {
+            Dispatcher.UIThread.Post(() => AddLog($"erro XML: {ex.Message}"));
+        }
+    }
+
+    private static void AppendTextElement(XmlDocument doc, XmlElement parent, string name, string value)
+    {
+        var el = doc.CreateElement(name);
+        el.InnerText = value;
+        parent.AppendChild(el);
+    }
+
+    private static string GetJsonString(JsonElement obj, string propertyName)
+    {
+        if (!obj.TryGetProperty(propertyName, out var prop) || prop.ValueKind == JsonValueKind.Null)
+            return string.Empty;
+
+        return prop.ValueKind == JsonValueKind.String
+            ? prop.GetString() ?? string.Empty
+            : prop.ToString();
     }
 
     private static bool TryExtractHumidity(string json, out int humidity)
