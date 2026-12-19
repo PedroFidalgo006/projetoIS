@@ -27,12 +27,12 @@
           <TextBlock x:Name="LastHumidityText" Grid.Column="1" Text="31 %" FontWeight="SemiBold"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Abre abaixo de" Foreground="#555555"/>
-          <TextBlock Grid.Column="1" Text="35 %" FontWeight="SemiBold"/>
+          <TextBlock Text="Abre abaixo do limiar" Foreground="#555555"/>
+          <TextBlock Grid.Column="1" Text="40 %" FontWeight="SemiBold"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Fecha acima de" Foreground="#555555"/>
-          <TextBlock Grid.Column="1" Text="60 %" FontWeight="SemiBold"/>
+          <TextBlock Text="Fecha a partir do limiar" Foreground="#555555"/>
+          <TextBlock Grid.Column="1" Text="40 %" FontWeight="SemiBold"/>
         </Grid>
         
       </StackPanel>
@@ -56,7 +56,7 @@
 
     <StackPanel Orientation="Horizontal" Spacing="8">
       <Ellipse Width="10" Height="10" Fill="#0F7B6C"/>
-      <TextBlock Text="Ligado ao middleware SOLID (HTTP)" FontSize="12" Foreground="#444444"/>
+      <TextBlock Text="Ligado ao middleware SOLID (MQTT)" FontSize="12" Foreground="#444444"/>
     </StackPanel>
 
   </StackPanel>

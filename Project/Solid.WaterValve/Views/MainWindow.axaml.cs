@@ -14,6 +14,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using MQTTnet;
+using MQTTnet.Protocol;
 using System.Xml;
 using System.Xml.Schema;
 
@@ -21,21 +23,27 @@ namespace Solid.WaterValve.Views;
 
 public partial class MainWindow : Window
 {
-    private const int OpenBelow = 35;
-    private const int CloseAbove = 60;
+    // R16: limiar único. Abaixo do limiar liga a válvula; igual ou acima desliga.
+    private const int Threshold = 40;
 
     private const string SolidBaseUrl = "http://localhost:8765/api/solid";
     private const string SensorApp = "app1";
     private const string SensorChannel = "channel1";
     private const string SubscriptionName = "water-valve-sub";
-    private const string ListenerUrl = "http://localhost:9050/notifications/";
+
+    // R15: broker MQTT e endpoint da subscription (formato mqtt://host:porta)
+    private const string BrokerHost = "localhost";
+    private const int BrokerPort = 1883;
+    private const string SubscriptionEndpoint = "mqtt://localhost:1883";
+
+    // O middleware publica no tópico com o caminho do channel
+    private const string NotificationTopic = "/api/solid/" + SensorApp + "/" + SensorChannel;
 
     private bool _isOpen;
     private DateTime _since = DateTime.Now;
     private readonly List<string> _log = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(5) };
-    private readonly HttpListener _listener = new();
 
     public MainWindow()
     {
@@ -47,8 +55,6 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _cts.Cancel();
-            if (_listener.IsListening) _listener.Stop();
-            _listener.Close();
             _http.Dispose();
         };
 
@@ -59,88 +65,187 @@ public partial class MainWindow : Window
 
     private async Task StartAsync()
     {
-        await RegisterSubscriptionAsync();
-        await ListenNotificationsAsync();
+        await EnsureRegisteredAsync();
+        await ListenMqttAsync();
     }
 
-    // Regista a subscrição no middleware SOLID (evt = 1 -> criação de data-record).
-    private async Task RegisterSubscriptionAsync()
+    // R15: ao arrancar, garante que a application, o channel e a subscription MQTT existem.
+    // Só cria o que ainda não existe. Se o middleware estiver offline, tenta de novo de 5 em 5 s.
+    private async Task EnsureRegisteredAsync()
     {
-        try
+        while (!_cts.IsCancellationRequested)
         {
-            var payload = new Dictionary<string, object>
+            try
             {
-                ["res-type"] = "subscription",
-                ["resource-name"] = SubscriptionName,
-                ["evt"] = 1,
-                ["endpoint"] = ListenerUrl
+                await EnsureApplicationAsync();
+                await EnsureChannelAsync();
+                await EnsureSubscriptionAsync();
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                AddLog($"erro ao registar no SOLID: {ex.Message}");
+            }
+
+            try { await Task.Delay(TimeSpan.FromSeconds(5), _cts.Token); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private async Task EnsureApplicationAsync()
+    {
+        var resp = await _http.GetAsync($"{SolidBaseUrl}/{SensorApp}", _cts.Token);
+        if (resp.StatusCode != HttpStatusCode.NotFound)
+        {
+            resp.EnsureSuccessStatusCode();
+            return;
+        }
+
+        var body = new Dictionary<string, object>
+        {
+            ["res-type"] = "application",
+            ["resource-name"] = SensorApp,
+            ["resource-desc"] = "Moisture Sensor Application"
+        };
+        (await PostJsonAsync(SolidBaseUrl, body)).EnsureSuccessStatusCode();
+        AddLog($"application '{SensorApp}' criada");
+    }
+
+    private async Task EnsureChannelAsync()
+    {
+        var resp = await _http.GetAsync($"{SolidBaseUrl}/{SensorApp}/{SensorChannel}", _cts.Token);
+        if (resp.StatusCode != HttpStatusCode.NotFound)
+        {
+            resp.EnsureSuccessStatusCode();
+            return;
+        }
+
+        var body = new Dictionary<string, object>
+        {
+            ["res-type"] = "channel",
+            ["resource-name"] = SensorChannel,
+            ["resource-desc"] = "Soil moisture readings"
+        };
+        (await PostJsonAsync($"{SolidBaseUrl}/{SensorApp}", body)).EnsureSuccessStatusCode();
+        AddLog($"channel '{SensorChannel}' criado");
+    }
+
+    // Subscription MQTT com evt = 1 (criação de data-record).
+    // Se já existir com outro endpoint/evento (por exemplo de uma versão HTTP antiga), é substituída.
+    private async Task EnsureSubscriptionAsync()
+    {
+        string subUrl = $"{SolidBaseUrl}/{SensorApp}/{SensorChannel}/subs/{SubscriptionName}";
+
+        var resp = await _http.GetAsync(subUrl, _cts.Token);
+        if (resp.IsSuccessStatusCode)
+        {
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(_cts.Token));
+            var root = doc.RootElement;
+            bool sameEndpoint = root.TryGetProperty("endpoint", out var ep)
+                                && ep.GetString() == SubscriptionEndpoint;
+            bool sameEvt = root.TryGetProperty("evt", out var evt)
+                           && evt.ValueKind == JsonValueKind.Number && evt.GetInt32() == 1;
+
+            if (sameEndpoint && sameEvt)
+            {
+                AddLog("subscrição MQTT já existe");
+                return;
+            }
+
+            (await _http.DeleteAsync(subUrl, _cts.Token)).EnsureSuccessStatusCode();
+        }
+        else if (resp.StatusCode != HttpStatusCode.NotFound)
+        {
+            resp.EnsureSuccessStatusCode();
+        }
+
+        var body = new Dictionary<string, object>
+        {
+            ["res-type"] = "subscription",
+            ["resource-name"] = SubscriptionName,
+            ["evt"] = 1,
+            ["endpoint"] = SubscriptionEndpoint
+        };
+        var created = await PostJsonAsync($"{SolidBaseUrl}/{SensorApp}/{SensorChannel}", body);
+        created.EnsureSuccessStatusCode();
+        AddLog($"subscrição MQTT registada ({(int)created.StatusCode})");
+    }
+
+    private async Task<HttpResponseMessage> PostJsonAsync(string url, object payload)
+    {
+        using var content = new StringContent(
+            JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        return await _http.PostAsync(url, content, _cts.Token);
+    }
+
+    // R16: recebe as notificações por MQTT (subscrição no broker, sem polling).
+    // Se o broker estiver offline ou a ligação cair, volta a ligar de 5 em 5 s.
+    private async Task ListenMqttAsync()
+    {
+        var factory = new MqttClientFactory();
+
+        while (!_cts.IsCancellationRequested)
+        {
+            var disconnected = new TaskCompletionSource();
+            using var client = factory.CreateMqttClient();
+
+            client.ApplicationMessageReceivedAsync += e =>
+            {
+                HandleNotification(e.ApplicationMessage.ConvertPayloadToString());
+                return Task.CompletedTask;
+            };
+            client.DisconnectedAsync += _ =>
+            {
+                disconnected.TrySetResult();
+                return Task.CompletedTask;
             };
 
-            using var content = new StringContent(
-                JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-            var response = await _http.PostAsync($"{SolidBaseUrl}/{SensorApp}/{SensorChannel}", content);
-            AddLog(response.IsSuccessStatusCode
-                ? $"subscrição registada ({(int)response.StatusCode})"
-                : $"erro ao subscrever (HTTP {(int)response.StatusCode})");
-        }
-        catch (Exception ex)
-        {
-            AddLog($"erro ao ligar ao SOLID: {ex.Message}");
-        }
-    }
-
-    // Recebe notificações HTTP POST enviadas pelo middleware SOLID.
-    private async Task ListenNotificationsAsync()
-    {
-        try
-        {
-            _listener.Prefixes.Add(ListenerUrl);
-            _listener.Start();
-            AddLog($"a escutar notificações em {ListenerUrl}");
-
-            while (!_cts.IsCancellationRequested)
+            try
             {
-                var context = await _listener.GetContextAsync().WaitAsync(_cts.Token);
-                _ = HandleNotificationAsync(context);
+                var options = new MqttClientOptionsBuilder()
+                    .WithTcpServer(BrokerHost, BrokerPort)
+                    .Build();
+
+                await client.ConnectAsync(options, _cts.Token);
+                await client.SubscribeAsync(NotificationTopic, MqttQualityOfServiceLevel.AtLeastOnce, _cts.Token);
+                AddLog($"ligado ao broker MQTT, tópico {NotificationTopic}");
+
+                await disconnected.Task.WaitAsync(_cts.Token);
+                AddLog("ligação ao broker MQTT perdida");
             }
-        }
-        catch (OperationCanceledException) { }
-        catch (HttpListenerException) { }
-        catch (ObjectDisposedException) { }
-        catch (Exception ex)
-        {
-            Dispatcher.UIThread.Post(() => AddLog($"erro a escutar: {ex.Message}"));
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                AddLog($"erro MQTT: {ex.Message}");
+            }
+
+            try { await Task.Delay(TimeSpan.FromSeconds(5), _cts.Token); }
+            catch (OperationCanceledException) { return; }
         }
     }
 
-    private async Task HandleNotificationAsync(HttpListenerContext context)
+    // Corre fora da thread da interface: tudo o que toca na UI passa pelo Dispatcher.
+    private void HandleNotification(string body)
     {
         try
         {
-            using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
-            var body = await reader.ReadToEndAsync();
             SaveAndValidateNotificationXml(body);
 
             if (TryExtractHumidity(body, out var humidity))
-            {
                 Dispatcher.UIThread.Post(() => OnReading(humidity));
-                context.Response.StatusCode = 200;
-            }
             else
-            {
                 Dispatcher.UIThread.Post(() => AddLog("notificação inválida"));
-                context.Response.StatusCode = 400;
-            }
         }
         catch (Exception ex)
         {
             Dispatcher.UIThread.Post(() => AddLog($"erro notificação: {ex.Message}"));
-            context.Response.StatusCode = 500;
-        }
-        finally
-        {
-            context.Response.Close();
         }
     }
 
@@ -261,15 +366,16 @@ public partial class MainWindow : Window
         }
     }
 
-    // Decisão da válvula com base na humidade.
+    // R16: decisão da válvula. Abaixo do limiar liga; igual ou acima desliga.
     private void OnReading(int humidity)
     {
         LastHumidityText.Text = $"{humidity} %";
 
-        if (humidity < OpenBelow && !_isOpen)
-            SetState(true, $"humidade {humidity} % -> ABRIR");
-        else if (humidity > CloseAbove && _isOpen)
-            SetState(false, $"humidade {humidity} % -> FECHAR");
+        bool shouldOpen = humidity < Threshold;
+        if (shouldOpen != _isOpen)
+            SetState(shouldOpen, shouldOpen
+                ? $"humidade {humidity} % (< {Threshold} %) -> ABRIR"
+                : $"humidade {humidity} % (>= {Threshold} %) -> FECHAR");
         else
             AddLog($"humidade {humidity} %");
     }
