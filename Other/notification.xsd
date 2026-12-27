@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <xs:simpleType name="EventType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="creation" />
+      <xs:enumeration value="deletion" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:complexType name="DataRecordType">
+    <xs:sequence>
+      <xs:element name="res-type" type="xs:string" fixed="data-record" />
+      <xs:element name="resource-name" type="xs:string" />
+      <xs:element name="content-type" type="xs:string" />
+      <xs:element name="content" type="xs:string" />
+      <xs:element name="dt-creation" type="xs:dateTime" />
+      <xs:element name="dt-expiration" type="xs:string" minOccurs="0" />
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:element name="notification">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="event" type="EventType" />
+        <xs:element name="resource-path" type="xs:string" />
+        <xs:element name="received-at" type="xs:dateTime" />
+        <xs:element name="data-record" type="DataRecordType" />
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

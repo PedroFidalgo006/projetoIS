@@ -2,7 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="Solid.MoistureSensor.Views.MainWindow"
         Title="Solid.MoistureSensor — Sensor de Humidade"
-        Width="440" Height="620" CanResize="False"
+        Width="440" Height="660" CanResize="False"
         Background="#F3F3F3" RequestedThemeVariant="Light">
 
   <StackPanel Margin="20" Spacing="14">
@@ -11,22 +11,20 @@
     <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
       <StackPanel Spacing="10">
         <TextBlock Text="Humidade do solo (simulada)" Foreground="#555555" FontSize="12"/>
-        <TextBlock x:Name="HumidityText" Text="42 %" FontSize="44" FontWeight="SemiBold"/>
-        <ProgressBar x:Name="HumidityBar" Minimum="0" Maximum="100" Value="42" Height="8" Foreground="#0F7B6C"/>
-        <TextBlock Text="Ajustar valor" Foreground="#555555" FontSize="12"/>
-        <Slider x:Name="HumiditySlider" Minimum="0" Maximum="100" Value="42"/>
+        <TextBlock x:Name="HumidityText" Text="— %" FontSize="44" FontWeight="SemiBold"/>
+        <ProgressBar x:Name="HumidityBar" Minimum="0" Maximum="100" Height="8" Foreground="#0F7B6C"/>
       </StackPanel>
     </Border>
 
-    <!-- Configuração (só visual, nada é enviado) -->
+    <!-- Configuração do middleware -->
     <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
       <StackPanel Spacing="6">
         <TextBlock Text="URL do middleware" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="http://localhost:5000/api/somiod"/>
+        <TextBox IsReadOnly="True" Text="http://localhost:8765/api/solid/app1"/>
         <TextBlock Text="Application" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="irrigation"/>
+        <TextBox IsReadOnly="True" Text="app1"/>
         <TextBlock Text="Container / Channel" Foreground="#555555" FontSize="12"/>
-        <TextBox IsReadOnly="True" Text="moisture"/>
+        <TextBox IsReadOnly="True" Text="channel1"/>
       </StackPanel>
     </Border>
 
@@ -34,7 +32,7 @@
     <StackPanel Orientation="Horizontal" Spacing="14">
       <Button x:Name="SendButton" Content="Enviar leitura" Click="OnSendClick"
               Height="40" Padding="20,0" Background="#0F6CBD" Foreground="White"/>
-      <CheckBox x:Name="AutoSendCheck" Content="Envio automático a cada 5 s" IsChecked="True"
+      <CheckBox x:Name="AutoSendCheck" Content="Envio automático a cada 1 s" IsChecked="True"
                 VerticalAlignment="Center"/>
     </StackPanel>
 
@@ -47,8 +45,8 @@
     </Border>
 
     <StackPanel Orientation="Horizontal" Spacing="8">
-      <Ellipse Width="10" Height="10" Fill="#0F7B6C"/>
-      <TextBlock Text="Modo local (sem ligação ao middleware)" FontSize="12" Foreground="#444444"/>
+      <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="Gray"/>
+      <TextBlock x:Name="StatusText" Text="A ligar ao middleware SOLID..." FontSize="12" Foreground="#444444"/>
     </StackPanel>
 
   </StackPanel>

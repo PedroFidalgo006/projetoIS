@@ -1,13 +1,16 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Text;
 using System.Text.Json;
 using Solid.Api.Models;
 using Solid.Api.utils;
 using System.Globalization;
+using MQTTnet;
 namespace Solid.Api.Controllers;
 
 [ApiController]
 public class SolidController : ControllerBase
 {
+    private static readonly HttpClient NotificationHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly SolidDatabase db;
 
     public SolidController(SolidDatabase db)
@@ -38,11 +41,11 @@ public class SolidController : ControllerBase
         if (!string.IsNullOrWhiteSpace(discovery))
         {
             if (db.GetApplication(app) is null)
-                return NotFound($"Application '{app}' não encontrada.");
+                return NotFound(new { error = $"Application '{app}' não encontrada." });
 
             string resType = discovery.Trim().ToLowerInvariant();
             if (!ResourceTypes.Contains(resType))
-                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+                return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
 
             if (resType == "application")
                 return Ok(new List<string>());
@@ -52,7 +55,7 @@ public class SolidController : ControllerBase
 
         var application = db.GetApplication(app);
         return application is null
-            ? NotFound($"Application '{app}' não encontrada.")
+            ? NotFound(new { error = $"Application '{app}' não encontrada." })
             : Ok(application);
     }
 
@@ -60,17 +63,21 @@ public class SolidController : ControllerBase
     public IActionResult CreateApplication([FromBody] JsonElement resource)
     {
         if (resource.ValueKind != JsonValueKind.Object)
-            return BadRequest("O corpo tem de ser um objeto JSON.");
+            return BadRequest(new { error = "O corpo tem de ser um objeto JSON." });
 
         if (!resource.TryGetProperty("res-type", out var resourceType)
             || resourceType.ValueKind != JsonValueKind.String
             || resourceType.GetString() != "application")
-            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+            return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'application'." });
 
         string? name = null;
         if (resource.TryGetProperty("resource-name", out var resourceName)
             && resourceName.ValueKind == JsonValueKind.String)
             name = resourceName.GetString();
+
+        // Com estes nomes o URL da application não funciona: nunca mais se conseguia abrir nem apagar
+        if (name is not null && (name.Contains('/') || name.Trim() is "." or ".."))
+            return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
 
         string? description = null;
         if (resource.TryGetProperty("resource-desc", out var resourceDescription)
@@ -87,15 +94,15 @@ public class SolidController : ControllerBase
     public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
     {
         if (resource.ValueKind != JsonValueKind.Object)
-            return BadRequest("O corpo tem de ser um objeto JSON.");
+            return BadRequest(new { error = "O corpo tem de ser um objeto JSON." });
 
         if (!resource.TryGetProperty("res-type", out var resourceType)
             || resourceType.ValueKind != JsonValueKind.String
             || resourceType.GetString() != "application")
-            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+            return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'application'." });
 
         if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
-            return BadRequest("'resource-desc' é obrigatório.");
+            return BadRequest(new { error = "'resource-desc' é obrigatório." });
 
         string? description;
         if (resourceDescription.ValueKind == JsonValueKind.String)
@@ -103,11 +110,11 @@ public class SolidController : ControllerBase
         else if (resourceDescription.ValueKind == JsonValueKind.Null)
             description = null;
         else
-            return BadRequest("'resource-desc' tem de ser uma string ou null.");
+            return BadRequest(new { error = "'resource-desc' tem de ser uma string ou null." });
 
         var application = db.UpdateApplication(app, description);
         return application is null
-            ? NotFound($"Application '{app}' não encontrada.")
+            ? NotFound(new { error = $"Application '{app}' não encontrada." })
             : Ok(application);
     }
 
@@ -116,7 +123,7 @@ public class SolidController : ControllerBase
     {
         return db.DeleteApplication(app)
             ? NoContent()
-            : NotFound($"Application '{app}' não encontrada.");
+            : NotFound(new { error = $"Application '{app}' não encontrada." });
     }
 
     [HttpGet("/api/solid/{app}/{ch}/subs/{sub}")]
@@ -144,12 +151,21 @@ public class SolidController : ControllerBase
 
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
     [HttpGet("api/solid/{app}/{ch}/{dr}")]
-    public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr)
+    public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr ,[FromHeader(Name = "solid-discovery")] string? discovery)
     {
         var dataRecord = db.GetDataRecord(app, ch, dr);
-        return dataRecord is null
-            ? NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.")
-            : Ok(dataRecord);
+        if (dataRecord is null)
+            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+
+        if (!string.IsNullOrWhiteSpace(discovery))
+        {
+            string resType = discovery.Trim().ToLowerInvariant();
+            if (!ResourceTypes.Contains(resType))
+                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+
+            return Ok(Array.Empty<string>());
+        }
+        return Ok(dataRecord);
     }
 
     // api/solid/{app}/{ch}                   criar data-record ou subscription (pelo res-type) PEDRO
@@ -182,7 +198,8 @@ public class SolidController : ControllerBase
         {
             if (string.IsNullOrWhiteSpace(postRequest.ContentType) || postRequest.Content is null)
                 return BadRequest(new { error = "As propriedades 'content-type' e 'content' são obrigatórias para 'data-record'." });
-
+            if (string.Equals(postRequest.Name?.Trim(), "subs", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(new { error = "O nome 'subs' é reservado e não pode ser usado num data-record." });
             var dataRecord = db.CreateDataRecord(
                 channel,
                 postRequest.Name,
@@ -190,7 +207,9 @@ public class SolidController : ControllerBase
                 postRequest.Content,
                 dtExpiration);
 
-            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{postRequest.Name}";
+            string createdRecordName = (string)dataRecord["resource-name"]!;
+            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{createdRecordName}";
+            NotifySubscribers(channel.Id, 1, "creation", resourcePath, dataRecord);
             return Created(resourcePath, dataRecord);
         }
 
@@ -212,7 +231,8 @@ public class SolidController : ControllerBase
             postRequest.Endpoint.Trim(),
             dtExpiration);
 
-        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{postRequest.Name}";
+        string createdSubName = (string)subscription["resource-name"]!;
+        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{createdSubName}";
         return Created(subscriptionPath, subscription);
     }
 
@@ -220,10 +240,100 @@ public class SolidController : ControllerBase
     [HttpDelete("api/solid/{app}/{ch}/{dr}")]
     public IActionResult DeleteDataRecord(string app, string ch, string dr)
     {
-        return db.DeleteDataRecord(app, ch, dr)
-            ? NoContent()
-            : NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+        var channel = db.FindChannel(app, ch);
+        var existingRecord = db.GetDataRecord(app, ch, dr);
+
+        if (!db.DeleteDataRecord(app, ch, dr))
+            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+
+        if (channel is not null && existingRecord is not null)
+        {
+            string recordName = (string)existingRecord["resource-name"]!;
+            string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{recordName}";
+            NotifySubscribers(channel.Id, 2, "deletion", resourcePath, existingRecord);
+        }
+
+        return NoContent();
     }
+
+    private void NotifySubscribers(
+        int channelId,
+        int evt,
+        string eventName,
+        string resourcePath,
+        Dictionary<string, object?> dataRecord)
+    {
+        var endpoints = db.GetSubscriptionEndpoints(channelId, evt);
+        if (endpoints.Count == 0)
+            return;
+
+        string payloadJson = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["event"] = eventName,
+            ["resource-path"] = resourcePath,
+            ["data-record"] = dataRecord
+        });
+
+        // R08: o tópico MQTT é o caminho do channel (resourcePath sem o último segmento)
+        string channelTopic = resourcePath[..resourcePath.LastIndexOf('/')];
+
+        foreach (string endpoint in endpoints)
+        {
+            if (endpoint.StartsWith("mqtt://", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Task.Run(() => PublishMqtt(endpoint, channelTopic, payloadJson));
+                continue;
+            }
+
+            if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                        await NotificationHttp.PostAsync(endpoint, content);
+                    }
+                    catch
+                    {
+                        // Endpoint pode estar offline; não bloqueia a resposta da API.
+                    }
+                });
+            }
+        }
+    }
+
+    // R08: publica a notificação no broker MQTT indicado no endpoint (ex.: mqtt://localhost:1883)
+    private static async Task PublishMqtt(string endpoint, string topic, string payloadJson)
+    {
+        try
+        {
+            var uri = new Uri(endpoint);
+            int port = uri.Port > 0 ? uri.Port : 1883;
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            var factory = new MqttClientFactory();
+            using var client = factory.CreateMqttClient();
+
+            var options = new MqttClientOptionsBuilder()
+                .WithTcpServer(uri.Host, port)
+                .Build();
+
+            await client.ConnectAsync(options, timeout.Token);
+            var message = new MqttApplicationMessageBuilder()
+                .WithTopic(topic)
+                .WithPayload(payloadJson)
+                .Build();
+            await client.PublishAsync(message, timeout.Token);
+            await client.DisconnectAsync(cancellationToken: timeout.Token);
+        }
+        catch
+        {
+            // Broker pode estar offline; não bloqueia a resposta da API.
+        }
+    }
+
     // POST /api/solid/{app}
     [HttpPost("/api/solid/{app}")]
     public IActionResult CreateChannel(string app, [FromBody] SolidPostRequest? postRequest)

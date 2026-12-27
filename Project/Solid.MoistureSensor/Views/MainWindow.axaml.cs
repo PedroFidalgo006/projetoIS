@@ -1,40 +1,50 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace Solid.MoistureSensor.Views;
 
 public partial class MainWindow : Window
 {
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private const string BaseUrl = "http://localhost:8765/api/solid";
+    private const string AppName = "app1";
+    private const string ChannelName = "channel1";
+
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Random _random = new();
     private readonly List<string> _log = new();
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(5) };
+
+    private bool _resourcesEnsured;
+    private bool _isSending;
 
     public MainWindow()
     {
         InitializeComponent();
 
         // Ligações feitas aqui (depois do InitializeComponent) para evitar nulls durante o load do XAML
-        HumiditySlider.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == RangeBase.ValueProperty) UpdateDisplay();
-        };
         AutoSendCheck.IsCheckedChanged += (_, _) => ApplyAutoSend();
-        _timer.Tick += (_, _) => SendReading();
+        _timer.Tick += async (_, _) => await SendReadingAsync();
 
-        UpdateDisplay();
+        // R13: ao arrancar regista logo a application e o channel (se faltarem) e envia a primeira leitura
+        Loaded += async (_, _) => await SendReadingAsync();
+
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            _http.Dispose();
+        };
+
         ApplyAutoSend();
-    }
-
-    private int CurrentHumidity => (int)Math.Round(HumiditySlider.Value);
-
-    private void UpdateDisplay()
-    {
-        HumidityText.Text = $"{CurrentHumidity} %";
-        HumidityBar.Value = CurrentHumidity;
     }
 
     private void ApplyAutoSend()
@@ -43,13 +53,93 @@ public partial class MainWindow : Window
         else _timer.Stop();
     }
 
-    private void OnSendClick(object? sender, RoutedEventArgs e) => SendReading();
+    private async void OnSendClick(object? sender, RoutedEventArgs e) => await SendReadingAsync();
 
-    private void SendReading()
+    // R13: só cria a application e o channel se ainda não existirem (GET devolve 404)
+    private async Task EnsureResourcesAsync()
     {
-        // Aqui, mais tarde, é onde entra o POST ao middleware.
-        // Por agora só regista localmente.
-        _log.Add($"{DateTime.Now:HH:mm:ss}  envio local  {CurrentHumidity} %");
+        if (_resourcesEnsured) return;
+
+        var appResp = await _http.GetAsync($"{BaseUrl}/{AppName}");
+        if (appResp.StatusCode == HttpStatusCode.NotFound)
+        {
+            var appBody = new Dictionary<string, string>
+            {
+                ["res-type"] = "application",
+                ["resource-name"] = AppName,
+                ["resource-desc"] = "Moisture Sensor Application"
+            };
+            using var content = ToJsonContent(appBody);
+            (await _http.PostAsync(BaseUrl, content)).EnsureSuccessStatusCode();
+        }
+
+        var chResp = await _http.GetAsync($"{BaseUrl}/{AppName}/{ChannelName}");
+        if (chResp.StatusCode == HttpStatusCode.NotFound)
+        {
+            var chBody = new Dictionary<string, string>
+            {
+                ["res-type"] = "channel",
+                ["resource-name"] = ChannelName,
+                ["resource-desc"] = "Soil moisture readings"
+            };
+            using var content = ToJsonContent(chBody);
+            (await _http.PostAsync($"{BaseUrl}/{AppName}", content)).EnsureSuccessStatusCode();
+        }
+
+        _resourcesEnsured = true;
+    }
+
+    // R14: gera a humidade (0 a 100 %), mostra-a e envia-a como data-record
+    private async Task SendReadingAsync()
+    {
+        int humidity = _random.Next(0, 101);
+        HumidityText.Text = $"{humidity} %";
+        HumidityBar.Value = humidity;
+
+        // Se o envio anterior ainda não acabou, esta leitura só é mostrada
+        if (_isSending) return;
+        _isSending = true;
+
+        bool enviado = false;
+        string estado;
+        try
+        {
+            await EnsureResourcesAsync();
+
+            var recordBody = new Dictionary<string, string>
+            {
+                ["res-type"] = "data-record",
+                ["content-type"] = "text/plain",
+                ["content"] = humidity.ToString()
+            };
+
+            using var content = ToJsonContent(recordBody);
+            var response = await _http.PostAsync($"{BaseUrl}/{AppName}/{ChannelName}", content);
+
+            // O channel foi apagado entretanto: volta a ser criado no próximo envio
+            if (response.StatusCode == HttpStatusCode.NotFound) _resourcesEnsured = false;
+
+            enviado = response.IsSuccessStatusCode;
+            estado = enviado
+                ? $"enviado ({(int)response.StatusCode})"
+                : $"erro HTTP {(int)response.StatusCode}";
+        }
+        catch (Exception ex)
+        {
+            estado = $"erro: {ex.Message}";
+        }
+        finally
+        {
+            _isSending = false;
+        }
+
+        StatusText.Text = enviado ? "Ligado ao middleware SOLID" : "Sem ligação ao middleware SOLID";
+        StatusDot.Fill = enviado ? Brushes.SeaGreen : Brushes.Firebrick;
+
+        _log.Add($"{DateTime.Now:HH:mm:ss}  {estado}  {humidity} %");
         LogText.Text = string.Join(Environment.NewLine, _log.TakeLast(5).Reverse());
     }
+
+    private static StringContent ToJsonContent(object payload) =>
+        new(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 }
