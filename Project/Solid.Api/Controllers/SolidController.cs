@@ -24,11 +24,11 @@ public class SolidController : ControllerBase
     public IActionResult GetDiscovery([FromHeader(Name = "solid-discovery")] string? discovery)
     {
         if (string.IsNullOrWhiteSpace(discovery))
-            return BadRequest("Header 'solid-discovery' em falta.");
+            return BadRequest(new { error = "Header 'solid-discovery' em falta." });
 
         string resType = discovery.Trim().ToLowerInvariant();
         if (!ResourceTypes.Contains(resType))
-            return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+           return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
 
         return Ok(db.Discover(resType));
     }
@@ -340,6 +340,9 @@ public class SolidController : ControllerBase
     {
         if (postRequest is null || postRequest.TipoRecurso != "channel")
             return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'channel'." });
+
+        if (postRequest.Name is not null && (postRequest.Name.Contains('/') || postRequest.Name.Trim() is "." or ".."))
+            return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
 
         var channel = db.CreateChannel(app, postRequest.Name, postRequest.Description);
         if (channel is null)
