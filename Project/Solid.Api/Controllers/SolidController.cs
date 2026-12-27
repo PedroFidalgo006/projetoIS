@@ -165,29 +165,12 @@ public class SolidController : ControllerBase
         if (resType is not ("data-record" or "subscription"))
             return BadRequest(new { error = $"Valor '{rawResType}' inválido para 'res-type'. Use 'data-record' ou 'subscription'." });
 
-        // 1. Validar dt-expiration (opcional; se vier preenchido tem de cumprir ISO 8601)
-        string dtExpiration = string.Empty;
-        if (!string.IsNullOrWhiteSpace(postRequest.Data_Expiracao))
-        {
-            string valor = postRequest.Data_Expiracao.Trim();
-            string[] formatosIso8601 =
-            [
-                "yyyy-MM-ddTHH:mm:ss",
-                "yyyy-MM-ddTHH:mm:ssK",
-                "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
-                "yyyy-MM-ddTHH:mm:ss.FFFFFFFK"
-            ];
-
-            if (!DateTimeOffset.TryParseExact(valor, formatosIso8601, CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        // 1. Validar e normalizar o dt-expiration (opcional; vazio = sem expiração)
+        if (!TryNormalizeExpiration(postRequest.Data_Expiracao, out string dtExpiration))
+            return BadRequest(new
             {
-                return BadRequest(new
-                {
-                    error = "A propriedade 'dt-expiration' deve estar vazia ou no formato ISO 8601 (ex: 2026-11-28T14:30:00 ou 2026-11-28T14:30:00Z)."
-                });
-            }
-
-            dtExpiration = valor;
-        }
+                error = "A propriedade 'dt-expiration' deve estar vazia ou no formato ISO 8601 (ex: 2026-11-28T14:30:00 ou 2026-11-28T14:30:00Z)."
+            });
 
         // 2. Verificar se a application e o channel existem
         var channel = db.FindChannel(app, ch);
@@ -327,5 +310,28 @@ public class SolidController : ControllerBase
         return db.DeleteChannel(app, ch)
             ? NoContent() // 204
             : NotFound(new { error = $"Channel '{ch}' não encontrado na application '{app}'." });
+    }
+
+    // UTC, "yyyy-MM-ddTHH:mm:ss" ok? ok
+    private static bool TryNormalizeExpiration(string? value, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(value))
+            return true; // vazio = sem expiração
+
+        string[] formats =
+        [
+            "yyyy-MM-ddTHH:mm:ss",
+            "yyyy-MM-ddTHH:mm:ssK",
+            "yyyy-MM-ddTHH:mm:ss.FFFFFFF",
+            "yyyy-MM-ddTHH:mm:ss.FFFFFFFK"
+        ];
+
+        if (!DateTimeOffset.TryParseExact(value.Trim(), formats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal, out var date))
+            return false;
+
+        normalized = date.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
+        return true;
     }
 }

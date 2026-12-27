@@ -511,7 +511,7 @@ public class SolidDatabase
             ["content-type"] = reader.GetString(2),
             ["content"] = reader.GetString(3),
             ["dt-creation"] = reader.GetString(4),
-            ["dt-expiration"] = NullableString(reader, 5)
+            ["dt-expiration"] = NullableString(reader, 5) ?? string.Empty
         };
     }
 
@@ -607,7 +607,7 @@ public class SolidDatabase
             ["evt"] = reader.GetInt32(2),
             ["endpoint"] = reader.GetString(3),
             ["dt-creation"] = reader.GetString(4),
-            ["dt-expiration"] = NullableString(reader, 5)
+            ["dt-expiration"] = NullableString(reader, 5) ?? string.Empty
         };
     }
 
