@@ -312,12 +312,11 @@ public class SolidController : ControllerBase
             : NotFound(new { error = $"Channel '{ch}' não encontrado na application '{app}'." });
     }
 
-    // UTC, "yyyy-MM-ddTHH:mm:ss" ok? ok
     private static bool TryNormalizeExpiration(string? value, out string normalized)
     {
         normalized = string.Empty;
         if (string.IsNullOrWhiteSpace(value))
-            return true; // vazio = sem expiração
+            return true; 
 
         string[] formats =
         [
