@@ -41,11 +41,11 @@ public class SolidController : ControllerBase
         if (!string.IsNullOrWhiteSpace(discovery))
         {
             if (db.GetApplication(app) is null)
-                return NotFound($"Application '{app}' não encontrada.");
+                return NotFound(new { error = $"Application '{app}' não encontrada." });
 
             string resType = discovery.Trim().ToLowerInvariant();
             if (!ResourceTypes.Contains(resType))
-                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+                return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
 
             if (resType == "application")
                 return Ok(new List<string>());
@@ -55,7 +55,7 @@ public class SolidController : ControllerBase
 
         var application = db.GetApplication(app);
         return application is null
-            ? NotFound($"Application '{app}' não encontrada.")
+            ? NotFound(new { error = $"Application '{app}' não encontrada." })
             : Ok(application);
     }
 
@@ -63,12 +63,12 @@ public class SolidController : ControllerBase
     public IActionResult CreateApplication([FromBody] JsonElement resource)
     {
         if (resource.ValueKind != JsonValueKind.Object)
-            return BadRequest("O corpo tem de ser um objeto JSON.");
+            return BadRequest(new { error = "O corpo tem de ser um objeto JSON." });
 
         if (!resource.TryGetProperty("res-type", out var resourceType)
             || resourceType.ValueKind != JsonValueKind.String
             || resourceType.GetString() != "application")
-            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+            return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'application'." });
 
         string? name = null;
         if (resource.TryGetProperty("resource-name", out var resourceName)
@@ -90,15 +90,15 @@ public class SolidController : ControllerBase
     public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
     {
         if (resource.ValueKind != JsonValueKind.Object)
-            return BadRequest("O corpo tem de ser um objeto JSON.");
+            return BadRequest(new { error = "O corpo tem de ser um objeto JSON." });
 
         if (!resource.TryGetProperty("res-type", out var resourceType)
             || resourceType.ValueKind != JsonValueKind.String
             || resourceType.GetString() != "application")
-            return BadRequest("'res-type' é obrigatório e tem de ser 'application'.");
+            return BadRequest(new { error = "'res-type' é obrigatório e tem de ser 'application'." });
 
         if (!resource.TryGetProperty("resource-desc", out var resourceDescription))
-            return BadRequest("'resource-desc' é obrigatório.");
+            return BadRequest(new { error = "'resource-desc' é obrigatório." });
 
         string? description;
         if (resourceDescription.ValueKind == JsonValueKind.String)
@@ -106,11 +106,11 @@ public class SolidController : ControllerBase
         else if (resourceDescription.ValueKind == JsonValueKind.Null)
             description = null;
         else
-            return BadRequest("'resource-desc' tem de ser uma string ou null.");
+            return BadRequest(new { error = "'resource-desc' tem de ser uma string ou null." });
 
         var application = db.UpdateApplication(app, description);
         return application is null
-            ? NotFound($"Application '{app}' não encontrada.")
+            ? NotFound(new { error = $"Application '{app}' não encontrada." })
             : Ok(application);
     }
 
@@ -119,7 +119,7 @@ public class SolidController : ControllerBase
     {
         return db.DeleteApplication(app)
             ? NoContent()
-            : NotFound($"Application '{app}' não encontrada.");
+            : NotFound(new { error = $"Application '{app}' não encontrada." });
     }
 
     [HttpGet("/api/solid/{app}/{ch}/subs/{sub}")]

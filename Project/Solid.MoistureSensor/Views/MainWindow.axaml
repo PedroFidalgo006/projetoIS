@@ -11,10 +11,8 @@
     <Border Background="White" BorderBrush="#E0E0E0" BorderThickness="1" CornerRadius="8" Padding="16">
       <StackPanel Spacing="10">
         <TextBlock Text="Humidade do solo (simulada)" Foreground="#555555" FontSize="12"/>
-        <TextBlock x:Name="HumidityText" Text="42 %" FontSize="44" FontWeight="SemiBold"/>
-        <ProgressBar x:Name="HumidityBar" Minimum="0" Maximum="100" Value="42" Height="8" Foreground="#0F7B6C"/>
-        <TextBlock Text="Ajustar valor" Foreground="#555555" FontSize="12"/>
-        <Slider x:Name="HumiditySlider" Minimum="0" Maximum="100" Value="42"/>
+        <TextBlock x:Name="HumidityText" Text="— %" FontSize="44" FontWeight="SemiBold"/>
+        <ProgressBar x:Name="HumidityBar" Minimum="0" Maximum="100" Height="8" Foreground="#0F7B6C"/>
       </StackPanel>
     </Border>
 
@@ -34,7 +32,7 @@
     <StackPanel Orientation="Horizontal" Spacing="14">
       <Button x:Name="SendButton" Content="Enviar leitura" Click="OnSendClick"
               Height="40" Padding="20,0" Background="#0F6CBD" Foreground="White"/>
-      <CheckBox x:Name="AutoSendCheck" Content="Envio automático a cada 5 s" IsChecked="True"
+      <CheckBox x:Name="AutoSendCheck" Content="Envio automático a cada 1 s" IsChecked="True"
                 VerticalAlignment="Center"/>
     </StackPanel>
 
@@ -47,8 +45,8 @@
     </Border>
 
     <StackPanel Orientation="Horizontal" Spacing="8">
-      <Ellipse Width="10" Height="10" Fill="#0F7B6C"/>
-      <TextBlock Text="Ligado ao middleware SOLID" FontSize="12" Foreground="#444444"/>
+      <Ellipse x:Name="StatusDot" Width="10" Height="10" Fill="Gray"/>
+      <TextBlock x:Name="StatusText" Text="A ligar ao middleware SOLID..." FontSize="12" Foreground="#444444"/>
     </StackPanel>
 
   </StackPanel>
