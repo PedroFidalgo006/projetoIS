@@ -1,13 +1,13 @@
 # SOLID — Documentação do projeto
 
-Integração de Sistemas, 2026/2027. Estado em 27/12/2026: branch `main` no commit `38c397a`, mais as alterações da Pessoa B descritas na secção 4, que ainda não têm commit.
+Integração de Sistemas, 2026/2027. Estado em 27/12/2026: branch `main` no commit `ff8bc41`, mais a correção do E07 nas applications (secção 4), que ainda não tem commit.
 
 Este documento mostra o que cada pessoa fez, o que falta e os erros encontrados quando se compara o projeto com o enunciado. É um documento interno do grupo. Para o relatório passam só a secção 7 (comandos cURL) e a secção 3 (base para o apêndice "quem fez o quê").
 
 1. [Resumo](#1-resumo)
 2. [Estado das tarefas R01 a R25](#2-estado-das-tarefas-r01-a-r25)
 3. [O que cada pessoa fez e o que lhe falta](#3-o-que-cada-pessoa-fez-e-o-que-lhe-falta)
-4. [Alterações da Pessoa B (R13, R14 e erros em JSON)](#4-alterações-da-pessoa-b-r13-r14-e-erros-em-json)
+4. [Alterações da Pessoa B (R13, R14 e applications)](#4-alterações-da-pessoa-b-r13-r14-e-applications)
 5. [Erros encontrados](#5-erros-encontrados)
 6. [O que falta para entregar](#6-o-que-falta-para-entregar)
 7. [R19: comandos cURL de applications e channels](#7-r19-comandos-curl-de-applications-e-channels)
@@ -25,16 +25,17 @@ O que ainda tira nota, por ordem de importância:
 3. **Nada é apagado por `dt-expiration`** (R10, 5 % da nota), e por isso também não há notificação ao expirar (R11).
 4. **O Swagger está sem documentação** (R12). O enunciado diz que a qualidade desta documentação é avaliada.
 5. **Um nome com acentos num data-record ou numa subscription dá erro 500** (E03).
-6. **Não há relatório no repositório**, e vale 15 %.
+6. **Apagar um data-record chamado `.` apaga o channel inteiro** (E07).
+7. **Não há relatório no repositório**, e vale 15 %.
 
 Pesos do enunciado e estado de cada critério:
 
 | Critério | Peso | Estado |
 |---|---|---|
-| CRUD + discovery de application | 15 % | Feito. Falta recusar nomes com `/` (E07) |
-| CRUD + discovery de channel | 15 % | Feito. Mesmo problema (E07) |
-| CRUD + discovery de data-record | 15 % | Feito, com erros em nomes com acentos (E03) e em maiúsculas/minúsculas (E04) |
-| CRUD + discovery de subscription | 15 % | Feito, com erros em nomes com acentos (E03) e no discovery inválido (E09) |
+| CRUD + discovery de application | 15 % | Feito |
+| CRUD + discovery de channel | 15 % | Feito. Falta recusar os nomes `.`, `..` e com `/` (E07) |
+| CRUD + discovery de data-record | 15 % | Feito, com erros em nomes com acentos (E03), em maiúsculas/minúsculas (E04) e nos nomes do E07 |
+| CRUD + discovery de subscription | 15 % | Feito, com erros em nomes com acentos (E03), no discovery inválido (E09) e nos nomes do E07 |
 | Remoção automática por `dt-expiration` | 5 % | Por fazer (R10) |
 | Aplicação de teste (sensor e válvula) | 20 % | Sensor completo. Na válvula faltam E01 e E02 |
 | Relatório | 15 % | Só existe a parte dos cURL de applications e channels (secção 7) |
@@ -90,12 +91,12 @@ A coluna "Pessoa" segue a divisão de `SOLID_tarefas_fase2.docx` e, na fase 1, a
 
 **Feito**
 - Endpoints GET, POST, PUT e DELETE de application (`dac4b79`), depois passados para `SolidDatabase.cs` na reorganização `4e816da`.
-- R13 e R14 no MoistureSensor e respostas de erro de application em JSON (secção 4, por fazer commit).
-- R19 (secção 7).
+- R13 e R14 no MoistureSensor, respostas de erro de application em JSON e R19 (`ff8bc41`; secções 4 e 7).
+- Correção do E07 na criação de applications (secção 4, por fazer commit).
 
 **Falta:** R10, R11 e R23. Ficaram de fora porque dependem de tarefas de outras pessoas.
 
-**Erros na sua área:** o sensor tinha cinco problemas e as respostas de erro de application saíam em texto simples; ambos estão corrigidos (secção 4). Continua em aberto o E07 (application).
+**Erros na sua área:** nenhum dos encontrados está em aberto. Os cinco problemas do sensor, as respostas de erro em texto simples e os nomes inválidos de application (E07) estão corrigidos (secção 4).
 
 ### Pessoa C — Pedro Fidalgo
 
@@ -123,7 +124,7 @@ A coluna "Pessoa" segue a divisão de `SOLID_tarefas_fase2.docx` e, na fase 1, a
 
 **Erros na sua área:** E01, E05, E09, E10, E12, E13.
 
-## 4. Alterações da Pessoa B (R13, R14 e erros em JSON)
+## 4. Alterações da Pessoa B (R13, R14 e applications)
 
 ### O que estava mal no sensor
 
@@ -156,9 +157,26 @@ Perguntas prováveis na discussão:
 
 O enunciado diz que "all data exchanged through the REST API must use the JSON format". Os quatro endpoints de application devolviam os erros em texto simples. Passaram a devolver `{ "error": "..." }`, o formato que os endpoints de channel já usavam. São 11 linhas em [SolidController.cs](Project/Solid.Api/Controllers/SolidController.cs) e os códigos HTTP não mudaram. As duas do discovery dentro de `GET /api/solid/{app}` são do R04 e foram mudadas também, para o endpoint não ficar com dois formatos.
 
+### Nomes inválidos de application (E07)
+
+O `POST /api/solid` aceitava nomes que depois não funcionam no URL. Criar a application `a/b` devolvia 201, mas o GET, o PUT e o DELETE dela davam 404, por isso ficava na base de dados sem se conseguir abrir nem apagar. O mesmo acontecia com `.` e `..`, que num URL querem dizer "esta pasta" e "a pasta de cima".
+
+Agora o POST responde `400` e não cria nada. A verificação está em `CreateApplication`, em [SolidController.cs](Project/Solid.Api/Controllers/SolidController.cs#L78):
+
+```csharp
+if (name is not null && (name.Contains('/') || name.Trim() is "." or ".."))
+    return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
+```
+
+Perguntas prováveis na discussão:
+
+- **Porquê recusar em vez de gerar um nome?** O enunciado só manda gerar um nome quando ele falta ou está repetido. Aqui o pedido está errado, e o cliente deve saber isso.
+- **Porquê só estes nomes?** Foram testados também acentos, espaços, `%`, `?`, `#`, `+`, `&` e aspas. Todos funcionam, porque o nome é codificado com `Uri.EscapeDataString`.
+- **Porquê `name is not null`?** O nome é opcional. Sem ele, a API continua a gerar um.
+
 ## 5. Erros encontrados
 
-Todos foram confirmados com o programa a correr, exceto onde diz "visto no código". Nenhum destes foi corrigido: cada um está na área de outra pessoa, ou mexe em código partilhado (E07).
+Todos foram confirmados com o programa a correr, exceto onde diz "visto no código". Só o E07 foi corrigido, e apenas nas applications, que são da Pessoa B. Os restantes estão na área de outras pessoas e continuam em aberto.
 
 ### Graves: contrariam o enunciado ou perdem dados
 
@@ -174,7 +192,7 @@ Todos foram confirmados com o programa a correr, exceto onde diz "visto no códi
 - Correção: o método passa a devolver `bool` e `HandleNotification` termina quando for `false`. Gravar o ficheiro inválido é aceitável, porque o enunciado pede para guardar todas as notificações.
 
 **E03 — Nomes com acentos dão erro 500** (Pessoa C)
-- Onde: [SolidController.cs, linhas 224 e 248](Project/Solid.Api/Controllers/SolidController.cs#L224). O caminho vai para o cabeçalho `Location` sem ser codificado, e os cabeçalhos HTTP não aceitam acentos.
+- Onde: [SolidController.cs, linhas 228 e 252](Project/Solid.Api/Controllers/SolidController.cs#L228). O caminho vai para o cabeçalho `Location` sem ser codificado, e os cabeçalhos HTTP não aceitam acentos.
 - Teste: criar o data-record `medição` devolve 500, mas o registo fica criado e a notificação é enviada. O mesmo erro acontece com uma subscription.
 - Correção: usar `Uri.EscapeDataString(...)` em cada nome, como já se faz em applications e channels.
 
@@ -186,7 +204,7 @@ Todos foram confirmados com o programa a correr, exceto onde diz "visto no códi
 - Correção: tirar os `UPPER()`. Os GET já comparam o nome exato.
 
 **E05 — O tópico MQTT começa com `/`** (Pessoa D, R08)
-- Onde: [SolidController.cs, linha 291](Project/Solid.Api/Controllers/SolidController.cs#L291) e [WaterValve/MainWindow.axaml.cs, linha 40](Project/Solid.WaterValve/Views/MainWindow.axaml.cs#L40).
+- Onde: [SolidController.cs, linha 295](Project/Solid.Api/Controllers/SolidController.cs#L295) e [WaterValve/MainWindow.axaml.cs, linha 40](Project/Solid.WaterValve/Views/MainWindow.axaml.cs#L40).
 - Teste: o Mosquitto recebe em `/api/solid/app1/channel1`. O exemplo do enunciado é `api/solid/app-xx/channel-yy`, sem a barra. Em MQTT são tópicos diferentes, por isso um cliente que siga o enunciado não recebe nada.
 - Correção: tirar a barra nos **dois** sítios e no mesmo commit. Se mudar só um, a válvula deixa de receber.
 
@@ -194,9 +212,11 @@ Todos foram confirmados com o programa a correr, exceto onde diz "visto no códi
 - Onde: [SolidDatabase.cs](Project/Solid.Api/utils/SolidDatabase.cs#L486). O POST devolve `""` (linhas 486 e 590) e o GET devolve `null` (linhas 522 e 647).
 - Correção: usar `""` nos dois. O enunciado define a propriedade como `<string>` e fala em deixá-la vazia.
 
-**E07 — Nomes com `/` criam recursos que não se conseguem abrir** (Pessoa B em application, A em channel, C em data-record e subscription)
-- Teste: criar `a/b` devolve 201, mas o GET desse caminho dá 404. Confirmado em application, channel e data-record; em subscription foi só visto no código.
-- Correção: responder 400 quando o `resource-name` contém `/`. Convém uma pessoa fazer os quatro POST de uma vez, com a mesma mensagem.
+**E07 — Nomes com `/`, `.` ou `..` criam recursos inacessíveis** (Pessoa A em channel, C em data-record e subscription; **corrigido** em application, Pessoa B)
+- Onde: [SolidController.cs](Project/Solid.Api/Controllers/SolidController.cs#L172), em `CreateChannel` e `PostDataRecordOrSubscription`.
+- Teste 1: criar um channel, um data-record ou uma subscription com o nome `a/b` devolve 201, mas o GET desse caminho dá 404.
+- Teste 2: com um data-record chamado `.`, `DELETE /api/solid/app1/channel1/.` **apaga o `channel1` inteiro**. Com um channel chamado `.`, o DELETE apaga a `app1`. O servidor trata o `.` do URL como "esta pasta".
+- Correção: a mesma verificação das applications (secção 4), com `postRequest.Name` em vez de `name`. Em `CreateChannel`, antes de `db.CreateChannel`; em `PostDataRecordOrSubscription`, antes do ponto 2, para servir os dois tipos.
 
 **E08 — Swagger sem documentação** (Pessoa A, R12)
 - Teste: as 14 operações aparecem sem descrição e só com o código 200, quando a API também devolve 201, 204, 400 e 404. Nos POST e PUT de application e no PUT de channel, o body aparece vazio.
@@ -204,11 +224,11 @@ Todos foram confirmados com o programa a correr, exceto onde diz "visto no códi
 
 ### Médios
 
-**E09 — Discovery inválido numa subscription é aceite** (Pessoa D). `solid-discovery: lixo` devolve 200 com `[]`; nos outros níveis devolve 400. Onde: `SolidController.cs`, linhas 134 e 135. Correção: a mesma verificação que já existe no data-record, linhas 158 a 160.
+**E09 — Discovery inválido numa subscription é aceite** (Pessoa D). `solid-discovery: lixo` devolve 200 com `[]`; nos outros níveis devolve 400. Onde: `SolidController.cs`, linhas 138 e 139. Correção: a mesma verificação que já existe no data-record, linhas 162 a 164.
 
-**E10 — Ainda há 7 respostas de erro em texto simples.** Em `SolidController.cs`: linhas 27 e 31 (raiz, Pessoas D e A), 132 (Pessoa D), 145, 154, 160 e 260 (Pessoa C). Correção: `new { error = ... }`.
+**E10 — Ainda há 7 respostas de erro em texto simples.** Em `SolidController.cs`: linhas 27 e 31 (raiz, Pessoas D e A), 136 (Pessoa D), 149, 158, 164 e 264 (Pessoa C). Correção: `new { error = ... }`.
 
-**E11 — A API aceita `tipo` em vez de `res-type`** (Pessoa C). Um POST só com `"tipo": "data-record"` devolve 201, e o enunciado diz que `res-type` é obrigatório. Correção: apagar a propriedade `Tipo` de `SolidPostRequest.cs` e o `?? postRequest?.Tipo` da linha 171.
+**E11 — A API aceita `tipo` em vez de `res-type`** (Pessoa C). Um POST só com `"tipo": "data-record"` devolve 201, e o enunciado diz que `res-type` é obrigatório. Correção: apagar a propriedade `Tipo` de `SolidPostRequest.cs` e o `?? postRequest?.Tipo` da linha 175.
 
 **E12 — A válvula aceita humidades impossíveis** (Pessoa D). Com 500 fechou e com -7 abriu. Correção: em `TryExtractHumidity`, aceitar só de 0 a 100.
 
@@ -229,7 +249,7 @@ Todos foram confirmados com o programa a correr, exceto onde diz "visto no códi
 - Apagar um channel ou uma application apaga os data-records que lá estão **sem enviar notificações**. O enunciado não esclarece este caso.
 - Duas subscriptions com o mesmo endpoint e o mesmo evento recebem **uma** notificação, por causa do `SELECT DISTINCT`.
 - A válvula grava **um ficheiro XML por notificação**, cerca de 3600 por hora com o sensor ligado. O enunciado fala em "an XML file".
-- Cada notificação segue numa tarefa separada, por isso a ordem de chegada não está garantida (visto no código, não aconteceu nos testes).
+- Cada notificação segue numa tarefa separada, por isso a ordem de chegada não está garantida. Num teste com dois data-records criados logo a seguir um ao outro, o segundo chegou primeiro, por MQTT e por HTTP.
 
 ### Hábitos a melhorar
 
@@ -474,6 +494,16 @@ curl -i -X POST http://localhost:8765/api/solid -H "content-type: application/js
 {"error":"'res-type' é obrigatório e tem de ser 'application'."}
 ```
 
+**O `resource-name` não é válido** — `400 Bad Request`. Não pode conter `/` nem ser `.` ou `..`, porque faz parte do URL.
+
+```bash
+curl -i -X POST http://localhost:8765/api/solid -H "content-type: application/json" -d "{\"res-type\":\"application\",\"resource-name\":\"app/demo\"}"
+```
+
+```json
+{"error":"'resource-name' não pode conter '/' nem ser '.' ou '..'."}
+```
+
 **O channel não existe** — `404 Not Found`
 
 ```bash
@@ -527,6 +557,13 @@ Os testes usaram bases de dados temporárias; a `Data/solid.db` não foi alterad
 | Fechar e abrir o sensor sem apagar nada | Não cria repetidos |
 | Sensor + API + Mosquitto + válvula | A válvula recebe, grava o XML e muda de estado |
 
+| Teste aos nomes de application (E07) | Resultado |
+|---|---|
+| Criar com `a/b`, `/`, `/a`, `a/`, `ção/é`, `.` e `..` | 400 em JSON e nada é criado |
+| Criar com acentos, espaços e símbolos (`%`, `?`, `#`, `+`, `&`, `\`, aspas) | 201; GET, PUT e DELETE funcionam |
+| Criar sem nome, com nome vazio ou repetido | 201 com um nome gerado, como antes |
+| Comparar os outros endpoints antes e depois da correção | Respostas iguais |
+
 Os comandos da secção 7 foram executados todos, pela ordem do documento, em Git Bash e em cmd. Os códigos HTTP foram os indicados.
 
 **Não foi testado:** o programa em Mac ou Linux, vários sensores ao mesmo tempo, e o funcionamento durante horas seguidas.
@@ -553,5 +590,6 @@ Os comandos da secção 7 foram executados todos, pela ordem do documento, em Gi
 | 18/12 | `a1bb1c3` | Pedro Fidalgo | R02, R03, R17 e R18 |
 | 18/12 | `61a7ad3` | wlovedallot | R08 |
 | 19/12 | `38c397a` | wlovedallot | R15 e R16; a válvula passa de HTTP para MQTT |
+| 27/12 | `ff8bc41` | danielsynchak | R13, R14, R19, erros de application em JSON e este documento |
 
 Os quatro commits de merge (`8e460f1`, `f768344`, `143fbcb`, `a7406e3`) não trazem trabalho próprio.

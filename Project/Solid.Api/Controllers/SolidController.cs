@@ -75,6 +75,10 @@ public class SolidController : ControllerBase
             && resourceName.ValueKind == JsonValueKind.String)
             name = resourceName.GetString();
 
+        // Com estes nomes o URL da application não funciona: nunca mais se conseguia abrir nem apagar
+        if (name is not null && (name.Contains('/') || name.Trim() is "." or ".."))
+            return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
+
         string? description = null;
         if (resource.TryGetProperty("resource-desc", out var resourceDescription)
             && resourceDescription.ValueKind == JsonValueKind.String)
