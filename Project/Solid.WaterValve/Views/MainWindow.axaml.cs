@@ -24,7 +24,7 @@ namespace Solid.WaterValve.Views;
 public partial class MainWindow : Window
 {
     // R16: limiar único. Abaixo do limiar liga a válvula; igual ou acima desliga.
-    private const int Threshold = 40;
+    private int Threshold => (int)(ThresholdInput.Value ?? 40);
 
     private const string SolidBaseUrl = "http://localhost:8765/api/solid";
     private const string SensorApp = "app1";
@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     private const string SubscriptionEndpoint = "mqtt://localhost:1883";
 
     // O middleware publica no tópico com o caminho do channel
-    private const string NotificationTopic = "/api/solid/" + SensorApp + "/" + SensorChannel;
+    private const string NotificationTopic = "api/solid/" + SensorApp + "/" + SensorChannel;
 
     private bool _isOpen;
     private DateTime _since = DateTime.Now;
@@ -362,7 +362,7 @@ public partial class MainWindow : Window
                 ? contentEl.GetString()
                 : contentEl.ToString();
 
-            return int.TryParse(raw?.Trim(), out humidity);
+            return int.TryParse(raw?.Trim(), out humidity) && humidity is >= 0 and <= 100;;
         }
         catch
         {

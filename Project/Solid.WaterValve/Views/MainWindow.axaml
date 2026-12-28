@@ -27,13 +27,10 @@
           <TextBlock x:Name="LastHumidityText" Grid.Column="1" Text="31 %" FontWeight="SemiBold"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Abre abaixo do limiar" Foreground="#555555"/>
-          <TextBlock Grid.Column="1" Text="40 %" FontWeight="SemiBold"/>
+          <TextBlock Text="Limiar de humidade (%)" Foreground="#555555" VerticalAlignment="Center" />
+          <NumericUpDown x:Name="ThresholdInput" Grid.Column="1" Minimum="0" Maximum="100" Value="40" Increment="1" FormatString="0" Width="120" />
         </Grid>
-        <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Fecha a partir do limiar" Foreground="#555555"/>
-          <TextBlock Grid.Column="1" Text="40 %" FontWeight="SemiBold"/>
-        </Grid>
+        <TextBlock Text="Abre quando abaixo do limiar | Fecha a partir dele" Foreground="#555555" FontSize="12" />
         
       </StackPanel>
     </Border>

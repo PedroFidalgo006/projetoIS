@@ -20,7 +20,7 @@ public class SolidController : ControllerBase
 
     private static readonly string[] ResourceTypes = { "application", "channel", "data-record", "subscription" };
 
-        [HttpGet("/api/solid")]
+    [HttpGet("/api/solid")]
     public IActionResult GetDiscovery([FromHeader(Name = "solid-discovery")] string? discovery)
     {
         if (string.IsNullOrWhiteSpace(discovery))
@@ -133,11 +133,17 @@ public class SolidController : ControllerBase
     {
         var subscription = db.GetSubscription(app, ch, sub);
         if (subscription is null)
-            return NotFound($"Subscription '{sub}' não encontrada em /{app}/{ch}.");
+            return NotFound(new {error = $"Subscription '{sub}' não encontrada em /{app}/{ch}." });
 
         if (!string.IsNullOrWhiteSpace(discovery))
+        {
+            string resType = discovery.Trim().ToLowerInvariant();
+            if (!ResourceTypes.Contains(resType))
+                return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
+                
             return Ok(Array.Empty<string>());
-
+        }
+        
         return Ok(subscription);
     }
 
@@ -279,7 +285,7 @@ public class SolidController : ControllerBase
         });
 
         // R08: o tópico MQTT é o caminho do channel (resourcePath sem o último segmento)
-        string channelTopic = resourcePath[..resourcePath.LastIndexOf('/')];
+        string channelTopic = resourcePath[..resourcePath.LastIndexOf('/')].TrimStart('/');
 
         foreach (string endpoint in endpoints)
         {
