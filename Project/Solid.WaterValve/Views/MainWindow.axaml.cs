@@ -362,7 +362,7 @@ public partial class MainWindow : Window
                 ? contentEl.GetString()
                 : contentEl.ToString();
 
-            return int.TryParse(raw?.Trim(), out humidity) && humidity is >= 0 and <= 100;;
+            return int.TryParse(raw?.Trim(), out humidity) && humidity is >= 0 and <= 100;
         }
         catch
         {

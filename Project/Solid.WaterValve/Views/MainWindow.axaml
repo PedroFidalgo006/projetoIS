@@ -24,7 +24,7 @@
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="Última humidade recebida" Foreground="#555555"/>
-          <TextBlock x:Name="LastHumidityText" Grid.Column="1" Text="31 %" FontWeight="SemiBold"/>
+          <TextBlock x:Name="LastHumidityText" Grid.Column="1" Text="-" FontWeight="SemiBold"/>
         </Grid>
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Text="Limiar de humidade (%)" Foreground="#555555" VerticalAlignment="Center" />
