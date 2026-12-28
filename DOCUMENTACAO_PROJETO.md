@@ -108,11 +108,18 @@ A coluna "Pessoa" segue a divisão de `SOLID_tarefas_fase2.docx` e, na fase 1, a
 - Interfaces atuais das apps (`796faec`).
 - Sensor ligado à API, nomes únicos, notificações e envio por HTTP (`7f259fe`).
 - R02, R03, R17 e R18 (`a1bb1c3`).
+- E03 (`28a7363`).
+- E04 (`15563c7`).
+- E07 (`3fc3979`).
+- E10 (`33528ae`).
+- E11 (`596ae60`).
+- R18 (E02) (`4972afd`).
 
 
-**Falta:** acabar o R18 (E02).
+**Falta:** 
 
-**Erros na sua área:** E02, E03, E04, E07 (data-record e subscription), E10, E11, E13.
+**Erros na sua área:** E13.
+
 
 ### Pessoa D — Paulo Dalot (no Git, `wlovedallot`)
 
