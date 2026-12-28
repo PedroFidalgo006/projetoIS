@@ -547,6 +547,29 @@ public class SolidDatabase
         return command.ExecuteNonQuery() > 0;
     }
 
+    // R10: data-records cuja dt-expiration já passou (sem dt-expiration nunca expiram).
+    // datetime() converte para UTC, por isso também aceita datas antigas gravadas com fuso horário.
+    public List<(string App, string Channel, string Name)> GetExpiredDataRecords()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+        @"
+            SELECT a.resource_name, c.resource_name, d.resource_name
+            FROM Data_record d
+            JOIN Channel c     ON c.id = d.channel_id
+            JOIN Application a ON a.id = c.application_id
+            WHERE datetime(d.dt_expiration) < datetime('now');
+        ";
+
+        var expired = new List<(string App, string Channel, string Name)>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            expired.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2)));
+
+        return expired;
+    }
+
     // ------------------------------------------------------------------
     // SUBSCRIPTION
     // ------------------------------------------------------------------
@@ -671,6 +694,15 @@ public class SolidDatabase
         command.Parameters.AddWithValue("@sub", sub);
 
         return command.ExecuteNonQuery() > 0;
+    }
+
+    // R10: apaga as subscriptions cuja dt-expiration já passou
+    public void DeleteExpiredSubscriptions()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Subscription WHERE datetime(dt_expiration) < datetime('now');";
+        command.ExecuteNonQuery();
     }
 
     public List<string> Discover(string resType, string? app = null)
