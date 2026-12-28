@@ -210,7 +210,8 @@ public class SolidController : ControllerBase
             string createdRecordName = (string)dataRecord["resource-name"]!;
             string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{createdRecordName}";
             NotifySubscribers(channel.Id, 1, "creation", resourcePath, dataRecord);
-            return Created(resourcePath, dataRecord);
+            string location = $"/api/solid/{Uri.EscapeDataString(channel.AppName)}/{Uri.EscapeDataString(channel.ChannelName)}/{Uri.EscapeDataString(createdRecordName)}";
+            return Created(location, dataRecord);
         }
 
         // 4. Criar SUBSCRIPTION
@@ -232,7 +233,7 @@ public class SolidController : ControllerBase
             dtExpiration);
 
         string createdSubName = (string)subscription["resource-name"]!;
-        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{createdSubName}";
+        string subscriptionPath = $"/api/solid/{Uri.EscapeDataString(channel.AppName)}/{Uri.EscapeDataString(channel.ChannelName)}/subs/{Uri.EscapeDataString(createdSubName)}";
         return Created(subscriptionPath, subscription);
     }
 
