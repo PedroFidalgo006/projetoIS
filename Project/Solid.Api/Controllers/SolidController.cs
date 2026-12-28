@@ -188,6 +188,9 @@ public class SolidController : ControllerBase
                 error = "A propriedade 'dt-expiration' deve estar vazia ou no formato ISO 8601 (ex: 2026-11-28T14:30:00 ou 2026-11-28T14:30:00Z)."
             });
 
+        if (postRequest.Name is not null && (postRequest.Name.Contains('/') || postRequest.Name.Trim() is "." or ".."))
+            return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
+
         // 2. Verificar se a application e o channel existem
         var channel = db.FindChannel(app, ch);
         if (channel is null)
