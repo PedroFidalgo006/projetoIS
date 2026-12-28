@@ -21,6 +21,7 @@ public partial class MainWindow : Window
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Random _random = new();
+    private int _humidity = 50;
     private readonly List<string> _log = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(5) };
 
@@ -92,7 +93,8 @@ public partial class MainWindow : Window
     // R14: gera a humidade (0 a 100 %), mostra-a e envia-a como data-record
     private async Task SendReadingAsync()
     {
-        int humidity = _random.Next(0, 101);
+        _humidity = Math.Clamp(_humidity + _random.Next(-2, 3), 0, 100);
+        int humidity = _humidity;
         HumidityText.Text = $"{humidity} %";
         HumidityBar.Value = humidity;
 
