@@ -146,7 +146,7 @@ public class SolidController : ControllerBase
     {
         return db.DeleteSubscription(app, ch, sub)
             ? NoContent() // 204
-            : NotFound($"Subscription '{sub}' não encontrada em /{app}/{ch}.");
+            : NotFound(new { error = $"Subscription '{sub}' não encontrada em /{app}/{ch}." });
     }
 
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
@@ -155,13 +155,13 @@ public class SolidController : ControllerBase
     {
         var dataRecord = db.GetDataRecord(app, ch, dr);
         if (dataRecord is null)
-            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+            return NotFound(new { error = $"DataRecord '{dr}' não encontrado em /{app}/{ch}." });
 
         if (!string.IsNullOrWhiteSpace(discovery))
         {
             string resType = discovery.Trim().ToLowerInvariant();
             if (!ResourceTypes.Contains(resType))
-                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+                return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
 
             return Ok(Array.Empty<string>());
         }
@@ -248,7 +248,7 @@ public class SolidController : ControllerBase
         var existingRecord = db.GetDataRecord(app, ch, dr);
 
         if (!db.DeleteDataRecord(app, ch, dr))
-            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+            return NotFound(new { error = $"DataRecord '{dr}' não encontrado em /{app}/{ch}." });
 
         if (channel is not null && existingRecord is not null)
         {
