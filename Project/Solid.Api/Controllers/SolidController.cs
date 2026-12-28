@@ -172,7 +172,7 @@ public class SolidController : ControllerBase
     [HttpPost("api/solid/{app}/{ch}")]
     public IActionResult PostDataRecordOrSubscription(string app, string ch, [FromBody] SolidPostRequest? postRequest)
     {
-        string? rawResType = postRequest?.TipoRecurso ?? postRequest?.Tipo;
+        string? rawResType = postRequest?.TipoRecurso;
 
         if (postRequest is null || string.IsNullOrWhiteSpace(rawResType))
             return BadRequest(new { error = "A propriedade 'res-type' é obrigatória." });
