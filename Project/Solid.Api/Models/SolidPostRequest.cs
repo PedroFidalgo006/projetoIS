@@ -8,8 +8,6 @@ public class SolidPostRequest
     [JsonPropertyName("res-type")]
     public string? TipoRecurso { get; set; }
 
-    public string? Tipo { get; set; }
-
     [JsonPropertyName("resource-name")]
     public string? Name { get; set; }
 

@@ -146,7 +146,7 @@ public class SolidController : ControllerBase
     {
         return db.DeleteSubscription(app, ch, sub)
             ? NoContent() // 204
-            : NotFound($"Subscription '{sub}' não encontrada em /{app}/{ch}.");
+            : NotFound(new { error = $"Subscription '{sub}' não encontrada em /{app}/{ch}." });
     }
 
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
@@ -155,13 +155,13 @@ public class SolidController : ControllerBase
     {
         var dataRecord = db.GetDataRecord(app, ch, dr);
         if (dataRecord is null)
-            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+            return NotFound(new { error = $"DataRecord '{dr}' não encontrado em /{app}/{ch}." });
 
         if (!string.IsNullOrWhiteSpace(discovery))
         {
             string resType = discovery.Trim().ToLowerInvariant();
             if (!ResourceTypes.Contains(resType))
-                return BadRequest($"Valor '{discovery}' inválido para 'solid-discovery'.");
+                return BadRequest(new { error = $"Valor '{discovery}' inválido para 'solid-discovery'." });
 
             return Ok(Array.Empty<string>());
         }
@@ -172,7 +172,7 @@ public class SolidController : ControllerBase
     [HttpPost("api/solid/{app}/{ch}")]
     public IActionResult PostDataRecordOrSubscription(string app, string ch, [FromBody] SolidPostRequest? postRequest)
     {
-        string? rawResType = postRequest?.TipoRecurso ?? postRequest?.Tipo;
+        string? rawResType = postRequest?.TipoRecurso;
 
         if (postRequest is null || string.IsNullOrWhiteSpace(rawResType))
             return BadRequest(new { error = "A propriedade 'res-type' é obrigatória." });
@@ -187,6 +187,9 @@ public class SolidController : ControllerBase
             {
                 error = "A propriedade 'dt-expiration' deve estar vazia ou no formato ISO 8601 (ex: 2026-11-28T14:30:00 ou 2026-11-28T14:30:00Z)."
             });
+
+        if (postRequest.Name is not null && (postRequest.Name.Contains('/') || postRequest.Name.Trim() is "." or ".."))
+            return BadRequest(new { error = "'resource-name' não pode conter '/' nem ser '.' ou '..'." });
 
         // 2. Verificar se a application e o channel existem
         var channel = db.FindChannel(app, ch);
@@ -210,7 +213,8 @@ public class SolidController : ControllerBase
             string createdRecordName = (string)dataRecord["resource-name"]!;
             string resourcePath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/{createdRecordName}";
             NotifySubscribers(channel.Id, 1, "creation", resourcePath, dataRecord);
-            return Created(resourcePath, dataRecord);
+            string location = $"/api/solid/{Uri.EscapeDataString(channel.AppName)}/{Uri.EscapeDataString(channel.ChannelName)}/{Uri.EscapeDataString(createdRecordName)}";
+            return Created(location, dataRecord);
         }
 
         // 4. Criar SUBSCRIPTION
@@ -232,7 +236,7 @@ public class SolidController : ControllerBase
             dtExpiration);
 
         string createdSubName = (string)subscription["resource-name"]!;
-        string subscriptionPath = $"/api/solid/{channel.AppName}/{channel.ChannelName}/subs/{createdSubName}";
+        string subscriptionPath = $"/api/solid/{Uri.EscapeDataString(channel.AppName)}/{Uri.EscapeDataString(channel.ChannelName)}/subs/{Uri.EscapeDataString(createdSubName)}";
         return Created(subscriptionPath, subscription);
     }
 
@@ -244,7 +248,7 @@ public class SolidController : ControllerBase
         var existingRecord = db.GetDataRecord(app, ch, dr);
 
         if (!db.DeleteDataRecord(app, ch, dr))
-            return NotFound($"DataRecord '{dr}' não encontrado em /{app}/{ch}.");
+            return NotFound(new { error = $"DataRecord '{dr}' não encontrado em /{app}/{ch}." });
 
         if (channel is not null && existingRecord is not null)
         {

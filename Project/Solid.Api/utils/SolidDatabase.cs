@@ -416,7 +416,7 @@ public class SolidDatabase
         return command.ExecuteNonQuery() > 0;
     }
 
-    // Resolve application + channel (sem distinguir maiúsculas/minúsculas)
+    // Resolve application + channel (comparação exata)
     public ChannelRef? FindChannel(string app, string ch)
     {
         using var connection = OpenConnection();
@@ -426,8 +426,8 @@ public class SolidDatabase
             SELECT c.id, a.resource_name, c.resource_name
             FROM Application a
             JOIN Channel c ON c.application_id = a.id
-            WHERE UPPER(a.resource_name) = UPPER(@app)
-              AND UPPER(c.resource_name) = UPPER(@ch)
+            WHERE a.resource_name = @app
+              AND c.resource_name = @ch
             LIMIT 1;
         ";
         command.Parameters.AddWithValue("@app", app);
@@ -531,13 +531,13 @@ public class SolidDatabase
         command.CommandText =
         @"
             DELETE FROM Data_record
-            WHERE UPPER(resource_name) = UPPER(@dr)
+            WHERE resource_name = @dr
               AND channel_id IN (
                 SELECT c.id
                 FROM Channel c
                 JOIN Application a ON a.id = c.application_id
-                WHERE UPPER(a.resource_name) = UPPER(@app)
-                  AND UPPER(c.resource_name) = UPPER(@ch)
+                WHERE a.resource_name = @app
+                  AND c.resource_name = @ch
               );
         ";
         command.Parameters.AddWithValue("@app", app);

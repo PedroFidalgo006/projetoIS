@@ -236,7 +236,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            SaveAndValidateNotificationXml(body);
+            if (!SaveAndValidateNotificationXml(body))
+                return;
 
             if (TryExtractHumidity(body, out var humidity))
                 Dispatcher.UIThread.Post(() => OnReading(humidity));
@@ -249,7 +250,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveAndValidateNotificationXml(string json)
+    private bool SaveAndValidateNotificationXml(string json)
     {
         try
         {
@@ -290,7 +291,7 @@ public partial class MainWindow : Window
             if (!File.Exists(xsdPath))
             {
                 Dispatcher.UIThread.Post(() => AddLog("XSD não encontrado: notification.xsd"));
-                return;
+                return false;
             }
 
             xmlDoc.Schemas.Add(null, xsdPath);
@@ -314,11 +315,14 @@ public partial class MainWindow : Window
 
             Dispatcher.UIThread.Post(() => AddLog(isValid
                 ? $"XML válido gravado ({fileName})"
-                : $"XML inválido ({validationError})"));
+                : $"XML inválido — ignorado ({validationError})"));
+
+            return isValid;
         }
         catch (Exception ex)
         {
             Dispatcher.UIThread.Post(() => AddLog($"erro XML: {ex.Message}"));
+            return false;
         }
     }
 

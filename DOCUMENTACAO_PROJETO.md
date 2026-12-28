@@ -61,7 +61,7 @@ Pesos do enunciado e estado de cada critério:
 | R15 Válvula: registo ao arrancar | D | Feito | Cria application, channel e subscription MQTT |
 | R16 Válvula: limiar | D | **Incompleto** | A decisão está certa, mas o limiar não é configurável (E01) |
 | R17 XSD | C | Feito | `Other/notification.xsd` |
-| R18 Válvula: XML | C | **Incompleto** | Grava e valida, mas ignora o resultado da validação (E02) |
+| R18 Válvula: XML | C | Feito | Grava e valida, mas ignora o resultado da validação (E02) (CORRIGIDO) |
 | R19 Relatório: cURL application/channel | B | Feito | Secção 7 |
 | R20 Relatório: cURL data-record/subscription | D | Não está no repositório | |
 | R21 Relatório: arquitetura e BD | A | Não está no repositório | |
@@ -108,10 +108,18 @@ A coluna "Pessoa" segue a divisão de `SOLID_tarefas_fase2.docx` e, na fase 1, a
 - Interfaces atuais das apps (`796faec`).
 - Sensor ligado à API, nomes únicos, notificações e envio por HTTP (`7f259fe`).
 - R02, R03, R17 e R18 (`a1bb1c3`).
+- E03 (`28a7363`).
+- E04 (`15563c7`).
+- E07 (`3fc3979`).
+- E10 (`33528ae`).
+- E11 (`596ae60`).
+- R18 (E02) (`4972afd`).
 
-**Falta:** acabar o R18 (E02).
 
-**Erros na sua área:** E02, E03, E04, E07 (data-record e subscription), E10, E11, E13.
+**Falta:** 
+
+**Erros na sua área:** E13.
+
 
 ### Pessoa D — Paulo Dalot (no Git, `wlovedallot`)
 
