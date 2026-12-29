@@ -66,10 +66,23 @@ public partial class MainWindow : Window
     private async Task StartAsync()
     {
         await EnsureRegisteredAsync();
+        _ = KeepRegisteredAsync();
         await ListenMqttAsync();
     }
 
-    // R15: ao arrancar, garante que a application, o channel e a subscription MQTT existem.
+    // E16: se o channel for apagado, a subscription vai com ele; de 10 em 10 s volta a confirmar o registo
+    private async Task KeepRegisteredAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(10), _cts.Token); }
+            catch (OperationCanceledException) { return; }
+
+            await EnsureRegisteredAsync();
+        }
+    }
+
+    // E15: ao arrancar, garante que a application, o channel e a subscription MQTT existem.
     // Só cria o que ainda não existe. Se o middleware estiver offline, tenta de novo de 5 em 5 s.
     private async Task EnsureRegisteredAsync()
     {
@@ -152,7 +165,6 @@ public partial class MainWindow : Window
 
             if (sameEndpoint && sameEvt)
             {
-                AddLog("subscrição MQTT já existe");
                 return;
             }
 
@@ -238,6 +250,10 @@ public partial class MainWindow : Window
         {
             if (!SaveAndValidateNotificationXml(body))
                 return;
+
+            using (var doc = JsonDocument.Parse(body))
+                if (doc.RootElement.GetProperty("event").GetString() != "creation")
+                   return;
 
             if (TryExtractHumidity(body, out var humidity))
                 Dispatcher.UIThread.Post(() => OnReading(humidity));
