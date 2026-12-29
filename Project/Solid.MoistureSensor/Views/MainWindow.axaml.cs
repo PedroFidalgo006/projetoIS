@@ -33,11 +33,19 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         // Ligações feitas aqui (depois do InitializeComponent) para evitar nulls durante o load do XAML
-        AutoSendCheck.IsCheckedChanged += (_, _) => ApplyAutoSend();
-        _timer.Tick += async (_, _) => await SendReadingAsync();
+        _timer.Tick += async (_, _) =>
+        {
+            ReadHumidity();
+            if (AutoSendCheck.IsChecked == true)
+                await SendReadingAsync();
+        };
 
         // R13: ao arrancar regista logo a application e o channel (se faltarem) e envia a primeira leitura
-        Loaded += async (_, _) => await SendReadingAsync();
+        Loaded += async (_, _) =>
+        {
+            ReadHumidity();
+            await SendReadingAsync();
+        };
 
         Closed += (_, _) =>
         {
@@ -45,13 +53,7 @@ public partial class MainWindow : Window
             _http.Dispose();
         };
 
-        ApplyAutoSend();
-    }
-
-    private void ApplyAutoSend()
-    {
-        if (AutoSendCheck.IsChecked == true) _timer.Start();
-        else _timer.Stop();
+        _timer.Start();
     }
 
     private async void OnSendClick(object? sender, RoutedEventArgs e) => await SendReadingAsync();
@@ -90,13 +92,18 @@ public partial class MainWindow : Window
         _resourcesEnsured = true;
     }
 
-    // R14: gera a humidade (0 a 100 %), mostra-a e envia-a como data-record
-    private async Task SendReadingAsync()
+    // R14: gera a humidade (0 a 100 %) e mostra-a
+    private async Task ReadHumidity()
     {
         _humidity = Math.Clamp(_humidity + _random.Next(-2, 3), 0, 100);
-        int humidity = _humidity;
-        HumidityText.Text = $"{humidity} %";
-        HumidityBar.Value = humidity;
+        HumidityText.Text = $"{_humidity} %";
+        HumidityBar.Value = _humidity;
+    }
+
+    // R14: envia a última leitura como data-record
+    private async Task SendReadingAsync()
+    {
+        int humidity = _humidity;    
 
         // Se o envio anterior ainda não acabou, esta leitura só é mostrada
         if (_isSending) return;
