@@ -7,7 +7,9 @@ using System.Globalization;
 using MQTTnet;
 namespace Solid.Api.Controllers;
 
+/// <summary>API REST do middleware SOLID.</summary>
 [ApiController]
+[Produces("application/json")]
 public class SolidController : ControllerBase
 {
     private static readonly HttpClient NotificationHttp = new() { Timeout = TimeSpan.FromSeconds(3) };
@@ -20,6 +22,21 @@ public class SolidController : ControllerBase
 
     private static readonly string[] ResourceTypes = { "application", "channel", "data-record", "subscription" };
 
+    /// <summary>Discovery na raiz: lista os caminhos de todos os recursos de um tipo.</summary>
+    /// <remarks>
+    /// O header <c>solid-discovery</c> é obrigatório. Valores: application, channel, data-record ou subscription.
+    ///
+    ///     GET /api/solid
+    ///     solid-discovery: channel
+    ///
+    /// Resposta: ["/api/solid/app1/channel1"]
+    /// </remarks>
+    /// <param name="discovery">Tipo de recurso a listar.</param>
+    /// <response code="200">Lista de caminhos (pode estar vazia).</response>
+    /// <response code="400">Header em falta ou com valor inválido.</response>
+    [Tags("Discovery")]
+    [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [HttpGet("/api/solid")]
     public IActionResult GetDiscovery([FromHeader(Name = "solid-discovery")] string? discovery)
     {
@@ -33,6 +50,23 @@ public class SolidController : ControllerBase
         return Ok(db.Discover(resType));
     }
 
+    /// <summary>Devolve uma application ou, com o header solid-discovery, os caminhos dos recursos dentro dela.</summary>
+    /// <remarks>
+    /// Sem header devolve a application. Com header devolve os caminhos do tipo pedido dentro dela
+    /// (com "application" devolve []).
+    ///
+    ///     GET /api/solid/app1
+    ///     solid-discovery: data-record
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="discovery">Opcional: tipo de recurso a listar.</param>
+    /// <response code="200">A application, ou a lista de caminhos.</response>
+    /// <response code="400">Valor do header inválido.</response>
+    /// <response code="404">Application não encontrada.</response>
+    [Tags("Applications", "Discovery")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     [HttpGet("/api/solid/{app}")]
     public IActionResult GetApplication(
         string app,
@@ -59,6 +93,24 @@ public class SolidController : ControllerBase
             : Ok(application);
     }
 
+    /// <summary>Cria uma application.</summary>
+    /// <remarks>
+    /// Se o <c>resource-name</c> vier vazio ou já existir, a API gera um nome único.
+    /// O nome não pode ter '/' nem ser '.' ou '..'.
+    ///
+    ///     POST /api/solid
+    ///     {
+    ///         "res-type": "application",
+    ///         "resource-name": "app1",
+    ///         "resource-desc": "Moisture Sensor Application"
+    ///     }
+    /// </remarks>
+    /// <param name="resource">Corpo do pedido com res-type, resource-name e resource-desc (ver exemplo).</param>
+    /// <response code="201">Application criada; o header Location tem o seu caminho.</response>
+    /// <response code="400">Corpo inválido, res-type errado ou nome inválido.</response>
+    [Tags("Applications")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [HttpPost("/api/solid")]
     public IActionResult CreateApplication([FromBody] JsonElement resource)
     {
@@ -90,6 +142,25 @@ public class SolidController : ControllerBase
         return Created($"/api/solid/{Uri.EscapeDataString(createdName)}", application);
     }
 
+    /// <summary>Altera a descrição de uma application.</summary>
+    /// <remarks>
+    /// Só o <c>resource-desc</c> pode ser alterado; pode ser null.
+    ///
+    ///     PUT /api/solid/app1
+    ///     {
+    ///         "res-type": "application",
+    ///         "resource-desc": "Nova descrição"
+    ///     }
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="resource">Corpo do pedido com res-type e resource-desc (ver exemplo).</param>
+    /// <response code="200">Application atualizada.</response>
+    /// <response code="400">Corpo inválido, res-type errado ou resource-desc em falta.</response>
+    /// <response code="404">Application não encontrada.</response>
+    [Tags("Applications")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     [HttpPut("/api/solid/{app}")]
     public IActionResult UpdateApplication(string app, [FromBody] JsonElement resource)
     {
@@ -118,6 +189,13 @@ public class SolidController : ControllerBase
             : Ok(application);
     }
 
+    /// <summary>Apaga uma application e, em cascata, os seus channels, data-records e subscriptions.</summary>
+    /// <param name="app">Nome da application.</param>
+    /// <response code="204">Application apagada.</response>
+    /// <response code="404">Application não encontrada.</response>
+    [Tags("Applications")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     [HttpDelete("/api/solid/{app}")]
     public IActionResult DeleteApplication(string app)
     {
@@ -126,6 +204,24 @@ public class SolidController : ControllerBase
             : NotFound(new { error = $"Application '{app}' não encontrada." });
     }
 
+    /// <summary>Devolve uma subscription.</summary>
+    /// <remarks>
+    /// As subscriptions ficam no nó virtual <c>subs</c> do channel.
+    /// Com o header solid-discovery devolve sempre [].
+    ///
+    ///     GET /api/solid/app1/channel1/subs/sub1
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="sub">Nome da subscription.</param>
+    /// <param name="discovery">Opcional: tipo de recurso a listar.</param>
+    /// <response code="200">A subscription, ou [] em discovery.</response>
+    /// <response code="400">Valor do header inválido.</response>
+    /// <response code="404">Subscription não encontrada.</response>
+    [Tags("Subscriptions")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     [HttpGet("/api/solid/{app}/{ch}/subs/{sub}")]
     public IActionResult GetSubscription(
         string app, string ch, string sub,
@@ -147,6 +243,15 @@ public class SolidController : ControllerBase
         return Ok(subscription);
     }
 
+    /// <summary>Apaga uma subscription; o endpoint deixa de receber notificações.</summary>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="sub">Nome da subscription.</param>
+    /// <response code="204">Subscription apagada.</response>
+    /// <response code="404">Subscription não encontrada.</response>
+    [Tags("Subscriptions")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     [HttpDelete("/api/solid/{app}/{ch}/subs/{sub}")]
     public IActionResult DeleteSubscription(string app, string ch, string sub)
     {
@@ -155,6 +260,21 @@ public class SolidController : ControllerBase
             : NotFound(new { error = $"Subscription '{sub}' não encontrada em /{app}/{ch}." });
     }
 
+    /// <summary>Devolve um data-record.</summary>
+    /// <remarks>
+    /// Com o header solid-discovery devolve sempre [], porque um data-record não tem recursos dentro.
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="dr">Nome do data-record.</param>
+    /// <param name="discovery">Opcional: tipo de recurso a listar.</param>
+    /// <response code="200">O data-record, ou [] em discovery.</response>
+    /// <response code="400">Valor do header inválido.</response>
+    /// <response code="404">Data-record não encontrado.</response>
+    [Tags("Data-records")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     //api/solid/{app}/{ch}/{dr}              obter data-record / discovery (devolve []) PEDRO
     [HttpGet("api/solid/{app}/{ch}/{dr}")]
     public IActionResult GetDataRecordOrDiscovery(string app, string ch, string dr ,[FromHeader(Name = "solid-discovery")] string? discovery)
@@ -174,6 +294,43 @@ public class SolidController : ControllerBase
         return Ok(dataRecord);
     }
 
+    /// <summary>Cria um data-record ou uma subscription num channel, conforme o res-type.</summary>
+    /// <remarks>
+    /// <b>Data-record</b>: content-type e content obrigatórios; o nome "subs" é reservado.
+    /// Ao ser criado, notifica as subscriptions do channel com evt = 1.
+    ///
+    ///     POST /api/solid/app1/channel1
+    ///     {
+    ///         "res-type": "data-record",
+    ///         "resource-name": "dr1",
+    ///         "content-type": "text/plain",
+    ///         "content": "45",
+    ///         "dt-expiration": "2026-12-31T23:59:00"
+    ///     }
+    ///
+    /// <b>Subscription</b>: evt = 1 (criação) ou 2 (eliminação); endpoint http(s):// ou mqtt://.
+    ///
+    ///     POST /api/solid/app1/channel1
+    ///     {
+    ///         "res-type": "subscription",
+    ///         "resource-name": "sub1",
+    ///         "evt": 1,
+    ///         "endpoint": "mqtt://localhost:1883"
+    ///     }
+    ///
+    /// O dt-expiration é opcional nos dois (ISO 8601, guardado em UTC). Quando passa,
+    /// o recurso é apagado automaticamente; num data-record, é enviada a notificação de deletion.
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="postRequest">Corpo do pedido: data-record ou subscription, conforme o res-type (ver exemplos).</param>
+    /// <response code="201">Recurso criado; o header Location tem o seu caminho.</response>
+    /// <response code="400">res-type, campos obrigatórios, nome, evt, endpoint ou dt-expiration inválidos.</response>
+    /// <response code="404">Channel não encontrado.</response>
+    [Tags("Data-records", "Subscriptions")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // api/solid/{app}/{ch}                   criar data-record ou subscription (pelo res-type) PEDRO
     [HttpPost("api/solid/{app}/{ch}")]
     public IActionResult PostDataRecordOrSubscription(string app, string ch, [FromBody] SolidPostRequest? postRequest)
@@ -246,6 +403,15 @@ public class SolidController : ControllerBase
         return Created(subscriptionPath, subscription);
     }
 
+    /// <summary>Apaga um data-record e notifica as subscriptions do channel com evt = 2.</summary>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="dr">Nome do data-record.</param>
+    /// <response code="204">Data-record apagado.</response>
+    /// <response code="404">Data-record não encontrado.</response>
+    [Tags("Data-records")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // /api/solid/{app}/{ch}/{dr} apagar data-record PEDRO
     [HttpDelete("api/solid/{app}/{ch}/{dr}")]
     public IActionResult DeleteDataRecord(string app, string ch, string dr)
@@ -354,6 +520,26 @@ public class SolidController : ControllerBase
         }
     }
 
+    /// <summary>Cria um channel dentro de uma application.</summary>
+    /// <remarks>
+    /// Se o <c>resource-name</c> vier vazio ou já existir na application, a API gera um nome único.
+    ///
+    ///     POST /api/solid/app1
+    ///     {
+    ///         "res-type": "channel",
+    ///         "resource-name": "channel1",
+    ///         "resource-desc": "Soil moisture readings"
+    ///     }
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="postRequest">Corpo do pedido com res-type, resource-name e resource-desc (ver exemplo).</param>
+    /// <response code="201">Channel criado; o header Location tem o seu caminho.</response>
+    /// <response code="400">res-type errado ou nome inválido.</response>
+    /// <response code="404">Application não encontrada.</response>
+    [Tags("Channels")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // POST /api/solid/{app}
     [HttpPost("/api/solid/{app}")]
     public IActionResult CreateChannel(string app, [FromBody] SolidPostRequest? postRequest)
@@ -372,6 +558,25 @@ public class SolidController : ControllerBase
         return Created($"/api/solid/{Uri.EscapeDataString(app)}/{Uri.EscapeDataString(createdName)}", channel);
     }
 
+    /// <summary>Devolve um channel ou, com o header solid-discovery, os caminhos dos seus data-records ou subscriptions.</summary>
+    /// <remarks>
+    /// Com "application" ou "channel" devolve [].
+    ///
+    ///     GET /api/solid/app1/channel1
+    ///     solid-discovery: subscription
+    ///
+    /// Resposta: ["/api/solid/app1/channel1/subs/water-valve-sub"]
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="discovery">Opcional: tipo de recurso a listar.</param>
+    /// <response code="200">O channel, ou a lista de caminhos.</response>
+    /// <response code="400">Valor do header inválido.</response>
+    /// <response code="404">Channel não encontrado.</response>
+    [Tags("Channels", "Discovery")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // GET /api/solid/{app}/{ch}
     [HttpGet("/api/solid/{app}/{ch}")]
     public IActionResult GetChannel(
@@ -407,6 +612,24 @@ public class SolidController : ControllerBase
         }
     }
 
+    /// <summary>Altera a descrição de um channel.</summary>
+    /// <remarks>
+    ///     PUT /api/solid/app1/channel1
+    ///     {
+    ///         "res-type": "channel",
+    ///         "resource-desc": "Nova descrição"
+    ///     }
+    /// </remarks>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <param name="resource">Corpo do pedido com res-type e resource-desc (ver exemplo).</param>
+    /// <response code="200">Channel atualizado.</response>
+    /// <response code="400">Corpo inválido, res-type errado ou resource-desc em falta.</response>
+    /// <response code="404">Channel não encontrado.</response>
+    [Tags("Channels")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // PUT /api/solid/{app}/{ch}
     [HttpPut("/api/solid/{app}/{ch}")]
     public IActionResult UpdateChannel(string app, string ch, [FromBody] JsonElement resource)
@@ -436,6 +659,14 @@ public class SolidController : ControllerBase
             : Ok(channel);
     }
 
+    /// <summary>Apaga um channel e, em cascata, os seus data-records e subscriptions.</summary>
+    /// <param name="app">Nome da application.</param>
+    /// <param name="ch">Nome do channel.</param>
+    /// <response code="204">Channel apagado.</response>
+    /// <response code="404">Channel não encontrado.</response>
+    [Tags("Channels")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
     // DELETE /api/solid/{app}/{ch}   apagar um channel (e, em cascata, os seus data-records e subscriptions)
     [HttpDelete("/api/solid/{app}/{ch}")]
     public IActionResult DeleteChannel(string app, string ch)

@@ -1,3 +1,5 @@
+using System.Reflection;
+using Microsoft.OpenApi;
 using Solid.Api.Controllers;
 using Solid.Api.utils;
 
@@ -6,7 +8,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddSingleton<SolidDatabase>();
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "SOLID API",
+        Version = "v1",
+        Description = "Middleware SOLID: gestão de applications, channels, data-records e subscriptions, " +
+                      "com discovery pelo header 'solid-discovery' e notificações por HTTP ou MQTT."        
+    });
+
+    string xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    options.IncludeXmlComments(Path.Combine(AppContext.BaseDirectory, xmlFile));
+});
 
 
 var app = builder.Build();

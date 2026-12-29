@@ -26,9 +26,6 @@ public class SolidPostRequest
     [JsonPropertyName("endpoint")]
     public string? Endpoint { get; set; }
 
-    [JsonPropertyName("dt-creation")]
-    public string? Data_Criacao { get; set; }
-
     [JsonPropertyName("dt-expiration")]
     public string? Data_Expiracao { get; set; }
 }
